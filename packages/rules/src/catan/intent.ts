@@ -22,7 +22,13 @@ export type CatanIntent =
       player: PlayerId
       response: 'accept' | 'reject' | { give: Partial<ResourceCount>; get: Partial<ResourceCount> }
     }
-  | { type: 'confirmTrade'; player: PlayerId; partner: PlayerId }
+  | {
+      type: 'confirmTrade'
+      player: PlayerId
+      partner: PlayerId
+      /** The terms the player saw, from their side. A mismatch refuses the trade. */
+      expect?: { give: Partial<ResourceCount>; get: Partial<ResourceCount> }
+    }
   | { type: 'cancelTrade'; player: PlayerId }
   | { type: 'endTurn'; player: PlayerId }
 

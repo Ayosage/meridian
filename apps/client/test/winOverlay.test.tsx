@@ -20,7 +20,7 @@ describe('WinOverlay', () => {
     await act(async () => root.render(<WinOverlay view={useCatanStore.getState().view!} />))
     expect(host.querySelector('[data-testid="win-overlay"]')).toBeNull()
     await act(async () => useCatanStore.getState().setWinner({ reason: 'abandoned', winner: null }))
-    expect(host.querySelector('[data-testid="win-overlay"]')?.textContent).toMatch(/abandoned/i)
+    expect(host.querySelector('[data-testid="win-overlay"]')?.textContent).toMatch(/ended without a winner/i)
     await act(async () => root.unmount())
     host.remove()
   })

@@ -23,6 +23,7 @@ export const RESOURCES = /** @type {const} */ (['wood', 'brick', 'sheep', 'wheat
  * @param {import('@playwright/test').Locator} locator
  */
 export async function isEnabled(locator) {
+  if ((await locator.count()) === 0) return false // most probes are for buttons that are not on screen
   return locator.isEnabled({ timeout: 1000 }).catch(() => false)
 }
 

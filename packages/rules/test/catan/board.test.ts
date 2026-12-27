@@ -116,3 +116,10 @@ describe('radius-3 board', () => {
     expect(a).toEqual(b)
   })
 })
+
+it('always finds a legal 37-hex board', () => {
+  for (let seed = 1; seed <= 3000; seed++) {
+    const board = generateBoard(createRng(seed), 'random', 3)
+    expect(validateBoard(board.hexes, BOARD_SIZES[3])).toBeNull()
+  }
+})

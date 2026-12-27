@@ -42,3 +42,9 @@ describe('catanIntentSchema', () => {
     expect(MSG.START).toBe('start')
   })
 })
+
+it('accepts all eight seats and the terms a confirm expects', () => {
+  expect(catanIntentSchema.safeParse({ type: 'moveRobber', hex: { q: 0, r: 0 }, stealFrom: 7 }).success).toBe(true)
+  expect(catanIntentSchema.safeParse({ type: 'confirmTrade', partner: 7, expect: { give: { wood: 1 }, get: { ore: 1 } } }).success).toBe(true)
+  expect(catanIntentSchema.safeParse({ type: 'moveRobber', hex: { q: 0, r: 0 }, stealFrom: 8 }).success).toBe(false)
+})

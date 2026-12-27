@@ -16,9 +16,10 @@ export function DevCardStrip() {
 
   if (view === null || seat === null) return null
   const hand = devHand(view, seat)
-  if (hand.length === 0) return null
+  if (hand.length === 0 || view.winner !== null) return null
 
   const play = (card: string) => {
+    if (useCatanStore.getState().buildOpen) useCatanStore.getState().toggleBuildSheet()
     if (card === 'knight') sendCatanIntent({ type: 'playDevCard', card: 'knight' })
     else if (card === 'roadBuilding') startRoadBuilding()
     else if (card === 'yearOfPlenty') openDevModal('yearOfPlenty')
@@ -26,18 +27,16 @@ export function DevCardStrip() {
   }
 
   return (
-    <div className="dev-strip" data-testid="dev-strip">
-      <div className="dev-strip-header">Dev cards · {view.devDeckCount} in deck</div>
+    <div className="dev-strip sign" data-testid="dev-strip">
+      <div className="dev-strip-header">Your development cards, {view.devDeckCount} in deck</div>
       <div className="dev-cards-row">
         {hand.map((g) => (
           <div className="dev-card-tile" key={g.card} data-testid={`dev-tile-${g.card}`}>
-            <div className="dev-card-name">
-              <span>{DEV_LABELS[g.card]}</span>
-              {g.newCount > 0 && <span className="badge-new">new</span>}
-            </div>
+            <span className="dev-card-name">{DEV_LABELS[g.card]}</span>
             <span className="dev-card-count">×{g.count}</span>
+            {g.newCount > 0 && <span className="badge-new">New</span>}
             {g.card === 'vp' ? (
-              <span className="dev-card-note">revealed at win</span>
+              <span className="dev-card-note">Counts for you</span>
             ) : (
               <button
                 type="button"

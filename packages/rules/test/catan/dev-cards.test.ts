@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { edgeId, type CatanState, type DevCard } from '../../src/index'
+import { edgeId, legalRoadEdges, topologyFor, type CatanState, type DevCard } from '../../src/index'
 import { apply, expectError, inMain, setupComplete, withResources } from './helpers'
 
 const DEV_COST = { ore: 1, wheat: 1, sheep: 1 }
@@ -106,4 +106,14 @@ describe('playDevCard', () => {
     const state = withCard(setupComplete(), 0, 'monopoly')
     expectError(state, { type: 'playDevCard', player: 0, card: 'monopoly', resource: 'ore' }, 'BAD_PHASE')
   })
+})
+
+it('roadBuilding takes one road when no second road is legal', () => {
+  const base = withCard(inMain(), 0, 'roadBuilding')
+  const [open] = legalRoadEdges(base, 0)
+  const others = Object.fromEntries(Object.keys(topologyFor(base.board).edgeVertices ?? {}).filter((e) => e !== open && base.roads[e] === undefined).map((e) => [e, 1]))
+  const boxed = { ...base, roads: { ...base.roads, ...others } }
+  expect(legalRoadEdges(boxed, 0)).toEqual([open])
+  const after = apply(boxed, { type: 'playDevCard', player: 0, card: 'roadBuilding', edges: [open!] })
+  expect(after.roads[open!]).toBe(0)
 })

@@ -8,7 +8,7 @@ export function inviteLink(origin: string, code: string): string {
   return `${origin}/?join=${code}`
 }
 
-/** Humans the room needs before it starts by itself. */
+/** Seats at the table meant for people. */
 export function humanTarget(targetPlayers: number | null, botCount: number): number {
   return Math.max(0, (targetPlayers ?? 0) - botCount)
 }

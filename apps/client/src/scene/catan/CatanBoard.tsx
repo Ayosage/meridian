@@ -3,6 +3,7 @@ import { Clone, useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { coordKey, type CatanBoard as CatanBoardData, type HexTile, type Terrain } from '@meridian/rules'
 import { coordToWorld } from '../layout'
+import { NumberToken } from './NumberToken'
 
 const ASSETS = '/assets/slice'
 
@@ -200,15 +201,10 @@ const GROUND_ONLY_NODES: Partial<Record<Terrain, readonly string[]>> = {
 function Hex({ hex, hasRobber }: { hex: HexTile; hasRobber: boolean }) {
   const puck = useSliceGltf('tile_base')
   const dressing = useSliceGltf(TERRAIN_GLB[hex.terrain])
-  const tokensRoot = useSliceGltf('tokens')
   const robber = useSliceGltf('robber')
   const pos = coordToWorld(hex.coord)
   const spot = TOKEN_SPOT[hex.terrain]
 
-  const tokenMesh = useMemo(
-    () => (hex.token != null ? findMeshByName(tokensRoot, `token_${hex.token}`) : null),
-    [tokensRoot, hex.token],
-  )
   const groundNodeNames = GROUND_ONLY_NODES[hex.terrain]
   const groundMeshes = useMemo(
     () =>
@@ -228,7 +224,7 @@ function Hex({ hex, hasRobber }: { hex: HexTile; hasRobber: boolean }) {
       ) : (
         <Clone object={dressing} castShadow receiveShadow />
       )}
-      {tokenMesh && spot && <Clone object={tokenMesh} position={spot} castShadow receiveShadow />}
+      {hex.token !== null && spot && <NumberToken token={hex.token} position={spot} />}
       {hasRobber && (
         <Clone
           object={robber}
@@ -259,5 +255,4 @@ useGLTF.preload(`${ASSETS}/terrain_mountains.glb`)
 useGLTF.preload(`${ASSETS}/terrain_pasture.glb`)
 useGLTF.preload(`${ASSETS}/terrain_hills.glb`)
 useGLTF.preload(`${ASSETS}/terrain_desert.glb`)
-useGLTF.preload(`${ASSETS}/tokens.glb`)
 useGLTF.preload(`${ASSETS}/robber.glb`)

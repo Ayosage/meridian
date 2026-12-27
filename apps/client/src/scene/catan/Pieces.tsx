@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import type { CatanBoard, CatanClientState, EdgeId, VertexId } from '@meridian/rules'
@@ -55,6 +55,17 @@ function TintedPiece({
   scale?: number | readonly [number, number, number]
 }) {
   const clone = useMemo(() => cloneTinted(source, color, matchName), [source, color, matchName])
+  // the tinted material is ours alone; the geometry belongs to the loaded model
+  useEffect(
+    () => () => {
+      if (!color) return
+      clone.traverse((o) => {
+        const mesh = o as THREE.Mesh
+        if (mesh.isMesh && (matchName ? mesh.name === matchName : mesh.name.endsWith('_tint'))) (mesh.material as THREE.Material).dispose()
+      })
+    },
+    [clone, color, matchName],
+  )
   return <primitive object={clone} position={position} rotation={rotation} scale={scale} />
 }
 

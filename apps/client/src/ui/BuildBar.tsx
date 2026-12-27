@@ -2,6 +2,7 @@ import { COSTS, RESOURCES, hasResources } from '@meridian/rules'
 import { useCatanStore } from '../scene/catan/catanStore'
 import { canBuyDevCard } from '../scene/catan/devCardLogic'
 import { sendCatanIntent } from '../net/catan'
+import { focusBoardKeys } from './BoardKeys'
 import { ResourceIcon } from './ResourceIcon'
 // Only App.tsx imports hud.css today; BuildBar also mounts standalone on the
 // /board dev route (BoardPreview), so it owns its own stylesheet dependency
@@ -39,10 +40,9 @@ export function BuildBar() {
   const seat = useCatanStore((s) => s.seat)
   const mode = useCatanStore((s) => s.mode)
   const toggleBuildMode = useCatanStore((s) => s.toggleBuildMode)
-  const tradeOpen = useCatanStore((s) => s.tradeOpen)
-  const toggleTrade = useCatanStore((s) => s.toggleTrade)
-  const tradeMute = useCatanStore((s) => s.tradeMute)
-  const toggleTradeMute = useCatanStore((s) => s.toggleTradeMute)
+
+  // nothing here can be used until the first real turn
+  if (view !== null && (view.turn.phase === 'setup' || view.winner !== null)) return null
 
   const canBuild = (cost: keyof typeof COSTS): boolean =>
     view !== null &&
@@ -62,9 +62,13 @@ export function BuildBar() {
             data-testid={p.testId}
             className={mode.kind === p.kind ? 'build-bar-btn active' : 'build-bar-btn'}
             disabled={!affordable}
-            onClick={() => toggleBuildMode(p.kind)}
+            aria-pressed={mode.kind === p.kind}
+            onClick={(e) => {
+              toggleBuildMode(p.kind)
+              if (e.detail === 0) focusBoardKeys() // pressed with the keyboard: carry on with the keyboard
+            }}
           >
-            {p.label}
+            <span>{p.label}</span>
             <CostRow cost={p.cost} />
           </button>
         )
@@ -76,25 +80,8 @@ export function BuildBar() {
         disabled={view === null || seat === null || !canBuyDevCard(view, seat)}
         onClick={() => sendCatanIntent({ type: 'buyDevCard' })}
       >
-        Dev Card
+        <span>Development card</span>
         <CostRow cost="devCard" />
-      </button>
-      <button
-        type="button"
-        data-testid="trade-toggle"
-        className={tradeOpen ? 'build-bar-btn active' : 'build-bar-btn'}
-        disabled={view === null || seat === null || view.turn.phase !== 'main' || view.turn.current !== seat}
-        onClick={toggleTrade}
-      >
-        Trade
-      </button>
-      <button
-        type="button"
-        data-testid="trade-mute-toggle"
-        className={tradeMute ? 'mute-pill active' : 'mute-pill'}
-        onClick={toggleTradeMute}
-      >
-        {tradeMute ? 'Trades muted' : 'Mute trades'}
       </button>
     </div>
   )

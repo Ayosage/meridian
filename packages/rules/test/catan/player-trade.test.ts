@@ -64,3 +64,17 @@ describe('player trading', () => {
     expectError(state, { type: 'confirmTrade', player: 0, partner: 3 }, 'CANT_AFFORD')
   })
 })
+
+describe('trade guards', () => {
+  it('a confirm that names other terms than the ones on the table is refused', () => {
+    let state = tradeScene()
+    state = apply(state, { type: 'offerTrade', player: 0, give: { wood: 1 }, get: { ore: 1 } })
+    state = apply(state, { type: 'respondTrade', player: 1, response: { give: { ore: 1 }, get: { wood: 2 } } })
+    expectError(state, { type: 'confirmTrade', player: 0, partner: 1, expect: { give: { wood: 1 }, get: { ore: 1 } } }, 'BAD_TRADE')
+    state = apply(state, { type: 'confirmTrade', player: 0, partner: 1, expect: { give: { wood: 2 }, get: { ore: 1 } } })
+    expect(state.turn.openTrade).toBeNull()
+  })
+  it('cannot ask for the resource it gives', () => {
+    expectError(tradeScene(), { type: 'offerTrade', player: 0, give: { wood: 2 }, get: { wood: 1 } }, 'BAD_TRADE')
+  })
+})

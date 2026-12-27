@@ -42,8 +42,9 @@ test('solo 4p match vs 3 bots: instant start, bots play setup, a human turn arri
   // settlement, then its road (clickFirstClearTarget re-reads legal targets
   // fresh each call, so the second call sees the road-placement mode the
   // engine forces right after the settlement lands).
-  for (let i = 0; i < 2; i++) {
-    await page.waitForFunction(() => window.__meridianDebug!.legalTargetsOnScreen!().targets.length > 0)
+  for (const kind of ['vertex', 'edge']) {
+    // by kind: until the settlement's snapshot arrives, the old corners are still the legal targets
+    await page.waitForFunction((k) => window.__meridianDebug!.legalTargetsOnScreen!().targets.some((t) => t.kind === k), kind)
     await clickFirstClearTarget(page)
   }
 

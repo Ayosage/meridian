@@ -1,12 +1,8 @@
 import { useState } from 'react'
 import type { CatanPlayerCount } from '@meridian/rules'
-import { createCatanMatch, describeJoinError, joinCatanMatch } from '../net/catan'
+import { createCatanMatch, describeJoinError, hasSavedMatch, joinCatanMatch, rejoinMatch } from '../net/catan'
 import { useCatanStore } from '../scene/catan/catanStore'
-import { LobbyBackdrop } from './LobbyBackdrop'
 import { BOT_COUNTS, PLAYER_COUNTS, Segmented } from './Segmented'
-import { WaitingRoom } from './WaitingRoom'
-
-/** Every bot count the biggest table allows; counts above the current table are disabled, not removed, so nothing reflows. */
 
 export function Lobby() {
   const status = useCatanStore((s) => s.status)
@@ -32,19 +28,14 @@ export function Lobby() {
     }
   }
 
-  if (status === 'waiting') {
-    return <WaitingRoom />
-  }
-
   const canJoin = !busy && code.length === 4
 
   return (
-    <div className="lobby">
-      <LobbyBackdrop />
+    <main className="lobby">
       <div className="lobby-panel">
         <h1 className="lobby-title">Meridian</h1>
         <p className="lobby-tagline">
-          A board game for 3 to 8 players, one browser tab each. Settle the island, trade, and reach ten points first.
+          Settle the island, trade, and be the first to ten points. For 3 to 8 players, each on their own screen.
         </p>
 
         <fieldset className="lobby-group">
@@ -77,17 +68,13 @@ export function Lobby() {
 
         <button
           type="button"
-          className="wr-btn primary lobby-cta"
+          className="btn gold"
           data-testid="create-button"
           disabled={busy}
           onClick={() => void withCatch(() => createCatanMatch(players, bots))}
         >
-          {busy ? 'Connecting…' : 'Create match'}
+          {busy ? 'Connecting' : 'Create match'}
         </button>
-
-        <div className="lobby-divider" role="separator">
-          or
-        </div>
 
         <form
           className="lobby-join"
@@ -111,7 +98,7 @@ export function Lobby() {
               placeholder="ABCD"
               aria-describedby="join-code-help"
             />
-            <button type="submit" className="wr-btn" data-testid="join-button" disabled={!canJoin}>
+            <button type="submit" className="btn" data-testid="join-button" disabled={!canJoin}>
               Join
             </button>
           </div>
@@ -125,7 +112,13 @@ export function Lobby() {
             {error ?? note}
           </div>
         )}
+        {status === 'error' && hasSavedMatch() && (
+          <button type="button" className="btn gold" data-testid="rejoin" onClick={() => void rejoinMatch()}>
+            Rejoin match
+          </button>
+        )}
+        <footer className="lobby-legal"><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></footer>
       </div>
-    </div>
+    </main>
   )
 }

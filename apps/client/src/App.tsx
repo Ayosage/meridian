@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { CatanScene } from './scene/catan/CatanScene'
 import { useCatanStore } from './scene/catan/catanStore'
 import { Lobby } from './ui/Lobby'
+import { LobbyBackdrop } from './ui/LobbyBackdrop'
+import { Returning } from './ui/Returning'
 import { WaitingRoom } from './ui/WaitingRoom'
 import { BuildBar } from './ui/BuildBar'
 import { DiscardModal } from './ui/DiscardModal'
@@ -12,12 +14,14 @@ import { IncomingOffer } from './ui/IncomingOffer'
 import { DevCardStrip } from './ui/DevCardStrip'
 import { YearOfPlentyModal } from './ui/YearOfPlentyModal'
 import { MonopolyModal } from './ui/MonopolyModal'
+import { BoardFailed, SceneBoundary } from './ui/SceneBoundary'
 import { describeInviteError, joinCatanMatch, launchJoinCode, reconnectCatan } from './net/catan'
 import './ui/hud.css'
 
 export function App() {
   const status = useCatanStore((s) => s.status)
   const view = useCatanStore((s) => s.view)
+  const buildOpen = useCatanStore((s) => s.buildOpen)
 
   useEffect(() => {
     const code = launchJoinCode(window.location.search)
@@ -35,27 +39,32 @@ export function App() {
     }
   }, [])
 
-  if (status === 'idle' || status === 'connecting' || status === 'error') return <Lobby />
-  if (status === 'waiting') return <WaitingRoom />
-
-  // 'playing' / 'reconnecting' / 'ended': once a snapshot has ever arrived
-  // (view !== null), keep rendering the match — 'ended' still needs the
-  // board behind CatanHud's win overlay, and 'reconnecting' keeps the last
-  // known view up rather than flashing back to the lobby.
-  if (view === null) return <Lobby />
+  // once a snapshot has arrived, 'reconnecting' and 'ended' keep the board up
+  const inMatch = view !== null && (status === 'playing' || status === 'reconnecting' || status === 'ended')
+  if (!inMatch)
+    return (
+      <>
+        <LobbyBackdrop />
+        {status === 'waiting' ? <WaitingRoom /> : status === 'reconnecting' ? <Returning /> : <Lobby />}
+      </>
+    )
 
   return (
-    <>
-      <CatanScene view={view} />
+    <div className="match">
+      <SceneBoundary fallback={<BoardFailed />}>
+        <CatanScene view={view} />
+      </SceneBoundary>
       <CatanHud />
-      <BuildBar />
+      <div className={buildOpen ? 'left-dock open' : 'left-dock'}>
+        <DevCardStrip />
+        <BuildBar />
+      </div>
       <TradePanel />
       <IncomingOffer />
-      <DevCardStrip />
       <YearOfPlentyModal />
       <MonopolyModal />
       <DiscardModal />
       <StealChooser />
-    </>
+    </div>
   )
 }

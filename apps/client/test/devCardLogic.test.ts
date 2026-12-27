@@ -111,3 +111,9 @@ describe('modal intents', () => {
     expect(monopolyIntent('brick')).toEqual({ type: 'playDevCard', card: 'monopoly', resource: 'brick' })
   })
 })
+
+it('a knight can be played before the roll; the other cards cannot', () => {
+  const devCards = [{ card: 'knight', boughtOnTurn: 1 }, { card: 'monopoly', boughtOnTurn: 1 }] as OwnedDevCard[]
+  const v = makeView({ devCards, turn: { phase: 'preRoll', current: 0, number: 3, devPlayed: false } })
+  expect(devHand(v, 0).map((g) => [g.card, g.playable])).toEqual([['knight', true], ['monopoly', false]])
+})

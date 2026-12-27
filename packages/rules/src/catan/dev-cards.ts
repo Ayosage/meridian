@@ -72,7 +72,7 @@ export function applyPlayDevCard(state: CatanState, intent: PlayIntent): CatanSt
     case 'roadBuilding': {
       if (me.roadsLeft === 0) return err('NO_STOCK', 'no road pieces left')
       const required = Math.min(2, me.roadsLeft)
-      if (intent.edges.length !== required)
+      if (intent.edges.length < 1 || intent.edges.length > required)
         return err('BAD_INTENT', `road building places exactly ${required} roads`)
       let next = spend(state)
       for (const edge of intent.edges) {
@@ -86,6 +86,9 @@ export function applyPlayDevCard(state: CatanState, intent: PlayIntent): CatanSt
           ),
         }
       }
+      // one road is enough only when there is nowhere to put the second
+      if (intent.edges.length < required && legalRoadEdges(next, intent.player).length > 0)
+        return err('BAD_INTENT', `road building places exactly ${required} roads`)
       return updateLongestRoad(next)
     }
     case 'yearOfPlenty': {

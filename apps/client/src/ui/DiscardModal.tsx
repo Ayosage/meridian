@@ -1,6 +1,7 @@
 import { RESOURCES } from '@meridian/rules'
 import { sendCatanIntent } from '../net/catan'
 import { discardSelectionTotal, useCatanStore } from '../scene/catan/catanStore'
+import { Dialog } from './Dialog'
 import { ResourceIcon } from './ResourceIcon'
 // Only App.tsx imports hud.css today; this also mounts standalone on the
 // /board dev route (BoardPreview), so it owns its own stylesheet dependency
@@ -27,9 +28,8 @@ export function DiscardModal() {
   const selected = discardSelectionTotal(discardSelection)
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal">
-        <div className="modal-title">Discard {owed} cards</div>
+    <Dialog title={`Discard ${owed} ${owed === 1 ? 'card' : 'cards'}`}>
+        <p className="modal-total">A seven was rolled and you hold more than seven cards.</p>
         <div className="discard-rows">
           {RESOURCES.map((r) => {
             const have = view.you.resources[r]
@@ -40,19 +40,19 @@ export function DiscardModal() {
                 <button
                   type="button"
                   className="stepper-btn"
-                  data-testid={`discard-minus-${r}`}
+                  data-testid={`discard-minus-${r}`} aria-label={`One less ${r}`}
                   disabled={count <= 0}
                   onClick={() => decrementDiscard(r)}
                 >
                   &minus;
                 </button>
                 <span className="discard-value">
-                  {count} / {have}
+                  {count} of {have}
                 </span>
                 <button
                   type="button"
                   className="stepper-btn"
-                  data-testid={`discard-plus-${r}`}
+                  data-testid={`discard-plus-${r}`} aria-label={`One more ${r}`}
                   disabled={count >= have}
                   onClick={() => incrementDiscard(r)}
                 >
@@ -63,18 +63,17 @@ export function DiscardModal() {
           })}
         </div>
         <div className="modal-total" data-testid="discard-count">
-          {selected} / {owed} selected
+          {selected} of {owed} chosen
         </div>
         <button
           type="button"
-          className="modal-submit"
+          className="btn gold"
           data-testid="discard-submit"
           disabled={selected !== owed}
           onClick={() => submitDiscard(sendCatanIntent)}
         >
           Discard
         </button>
-      </div>
-    </div>
+    </Dialog>
   )
 }

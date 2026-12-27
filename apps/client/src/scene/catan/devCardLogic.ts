@@ -26,7 +26,7 @@ export interface DevGroup {
 /** Own dev cards grouped in DEV_ORDER; playability per the engine's applyPlayDevCard gates. */
 export function devHand(view: CatanClientState, seat: number): DevGroup[] {
   const { turn } = view
-  const myTurnMain = turn.phase === 'main' && turn.current === seat && !turn.devPlayed
+  const free = turn.current === seat && !turn.devPlayed && view.winner === null
   const out: DevGroup[] = []
   for (const card of DEV_ORDER) {
     const copies = view.you.devCards.filter((c) => c.card === card)
@@ -36,7 +36,8 @@ export function devHand(view: CatanClientState, seat: number): DevGroup[] {
       card,
       count: copies.length,
       newCount: copies.filter((c) => c.boughtOnTurn === turn.number).length,
-      playable: card !== 'vp' && myTurnMain && matured,
+      // a knight may also be played before the roll
+      playable: free && matured && card !== 'vp' && (turn.phase === 'main' || (card === 'knight' && turn.phase === 'preRoll')),
     })
   }
   return out
@@ -84,7 +85,7 @@ export function resolveRoadBuildingClick(
 ): { intent: CatanClientIntent } | { mode: RoadBuildingMode } | null {
   if (!legalRoadBuildingEdges(view, seat, mode.staged).includes(edge)) return null
   const staged = [...mode.staged, edge]
-  if (staged.length >= roadBuildingTarget(view, seat)) {
+  if (staged.length >= roadBuildingTarget(view, seat) || legalRoadBuildingEdges(view, seat, staged).length === 0) {
     return { intent: { type: 'playDevCard', card: 'roadBuilding', edges: staged } }
   }
   return { mode: { kind: 'roadBuilding', staged } }

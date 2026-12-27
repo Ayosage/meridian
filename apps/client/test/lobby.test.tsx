@@ -17,8 +17,26 @@ function render(el: React.ReactElement): string {
 }
 import { Lobby } from '../src/ui/Lobby'
 
+import { App } from '../src/App'
+
 // The backdrop mounts a WebGL canvas; jsdom has none. Stub it.
 vi.mock('../src/ui/LobbyBackdrop', () => ({ LobbyBackdrop: () => <div data-testid="lobby-backdrop" /> }))
+vi.mock('../src/scene/catan/CatanScene', () => ({ CatanScene: () => null }))
+
+describe('App front page', () => {
+  it('keeps one backdrop mounted from the lobby to the waiting room', () => {
+    useCatanStore.getState().reset()
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    act(() => root.render(<App />))
+    const backdrop = host.querySelector('[data-testid="lobby-backdrop"]')
+    expect(backdrop).not.toBeNull()
+    act(() => useCatanStore.getState().setJoined('ROOM'))
+    expect(host.querySelector('[data-testid="join-code"]')?.textContent).toBe('ROOM')
+    expect(host.querySelector('[data-testid="lobby-backdrop"]')).toBe(backdrop)
+    act(() => root.unmount())
+  })
+})
 
 describe('Lobby', () => {
   beforeEach(() => useCatanStore.getState().reset())
@@ -42,7 +60,6 @@ describe('Lobby', () => {
     expect(html).toContain('<legend>Bots to fill empty seats</legend>')
     expect(html).toMatch(/<label for="join-code-input">Join with a code<\/label>/)
     expect(html).toContain('role="radiogroup"')
-    expect(html).toContain('data-testid="lobby-backdrop"')
   })
 
   it('keeps every bot count on screen so the row never reflows; counts above the table are disabled', () => {

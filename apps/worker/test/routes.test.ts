@@ -74,7 +74,7 @@ describe('routes', () => {
     expect(body.joinUrl).toBe(`http://localhost:5173/?join=${body.code}`)
     const stub = env.MATCH.getByName(body.code)
     expect(await stub.lobby()).toMatchObject({ phase: 'waiting', targetPlayers: 3, botCount: 2 })
-    expect((await stub.deadlinesForTest())!.expiry).toBeNull()
+    expect((await stub.deadlinesForTest())!.expiry).not.toBeNull()
     expect((await SELF.fetch('https://x/matches/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ players: 1 }) })).status).toBe(422)
   })
 

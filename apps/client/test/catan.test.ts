@@ -7,7 +7,8 @@ import {
   createCatanMatch,
   describeJoinError,
   joinCatanMatch,
-  reconnectCatan,
+  launchName,
+  reconnectCatan, rejoinMatch,
   sendCatanIntent,
   startMatch,
 } from '../src/net/catan'
@@ -45,6 +46,8 @@ beforeEach(() => {
   stubFetch({
     'POST /matches/open': () => Response.json({ code: 'ROOM1', joinUrl: 'http://x/?join=ROOM1' }, { status: 201 }),
     'GET /matches/ROOM1': () => Response.json(lobby()),
+    'GET /matches/flaky-room': () => Response.json(lobby('playing')),
+    'GET /matches/slow-room': () => Response.json(lobby('playing')),
   })
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -145,7 +148,7 @@ describe('catan net wiring', () => {
     expect(useCatanStore.getState().seat).toBe(2)
   })
 
-  it('reconnectCatan clears only the failed room token, leaving others intact', async () => {
+  it('reconnectCatan clears the token of a room that is gone', async () => {
     tokenStorage.setFor('stale-room', 'stale-tok')
     FakeWs.script = (ws) => ws.close(1006)
     const ok = await reconnectCatan({ attempts: 2, delayMs: 0 })
@@ -195,5 +198,111 @@ describe('catan net wiring', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(FakeWs.last.sentMessages()[0]).toEqual({ t: 'hello', token: 'tok-123' })
     expect(useCatanStore.getState().roomId).toBe('ROOM1')
+  })
+
+  it('keeps the seat token when the network is down', async () => {
+    tokenStorage.setFor('flaky-room', 'tok')
+    FakeWs.script = (ws) => ws.close(1006)
+    expect(await reconnectCatan({ attempts: 2, delayMs: 0 })).toBe(false)
+    expect(tokenStorage.getFor('flaky-room')).toBe('tok')
+  })
+
+  it('takes the first snapshot after a reconnect even when nothing moved', async () => {
+    welcomeAll()
+    await createCatanMatch(4, 0)
+    FakeWs.last.receive({ t: 'snapshot', seq: 0, view: view() })
+    expect(await reconnectCatan({ attempts: 1, delayMs: 0 })).toBe(true)
+    expect(useCatanStore.getState().status).toBe('reconnecting')
+    FakeWs.last.receive({ t: 'snapshot', seq: 0, view: view() })
+    expect(useCatanStore.getState().status).toBe('playing')
+  })
+
+  it('a background reconnect gives way to a match the player opens', async () => {
+    tokenStorage.setFor('old-room', 'tok')
+    const old = reconnectCatan({ attempts: 5, delayMs: 5 })
+    stubFetch({ 'POST /matches/open': () => Response.json({ code: 'ROOM1' }, { status: 201 }) })
+    welcomeAll()
+    await createCatanMatch(4, 0)
+    expect(await old).toBe(false)
+    expect(useCatanStore.getState()).toMatchObject({ roomId: 'ROOM1', status: 'waiting' })
+    tokenStorage.clearFor('old-room')
+  })
+
+  it('a double click sends one purchase; the next snapshot allows another', async () => {
+    welcomeAll()
+    await createCatanMatch(4, 0)
+    sendCatanIntent({ type: 'buyDevCard' })
+    sendCatanIntent({ type: 'buyDevCard' })
+    expect(FakeWs.last.sentMessages().slice(1)).toHaveLength(1)
+    FakeWs.last.receive({ t: 'snapshot', seq: 0, view: view() })
+    sendCatanIntent({ type: 'buyDevCard' })
+    expect(FakeWs.last.sentMessages().slice(1)).toHaveLength(2)
+  })
+})
+
+describe('coming back to a room', () => {
+  const refuseTokens = () => {
+    FakeWs.script = (ws) => {
+      ws.open()
+      const hello = ws.sentMessages()[0] as { token?: string }
+      ws.receive(hello.token ? { t: 'error', code: 'BAD_TOKEN', message: 'token invalid or expired' } : { t: 'welcome', seat: 1, token: 'tok-2' })
+    }
+  }
+  it('the invite link in a tab that already has a seat takes that seat back', async () => {
+    tokenStorage.setFor('ROOM1', 'tok-1')
+    welcomeAll(0)
+    await joinCatanMatch('ROOM1')
+    expect(FakeWs.last.sentMessages()[0]).toEqual({ t: 'hello', token: 'tok-1' })
+  })
+  it('the invite link still works when the old seat is gone', async () => {
+    tokenStorage.setFor('ROOM1', 'old')
+    refuseTokens()
+    await joinCatanMatch('ROOM1')
+    expect(tokenStorage.getFor('ROOM1')).toBe('tok-2')
+  })
+  it('a seat given up while the room still waits is replaced by a new one', async () => {
+    tokenStorage.setFor('ROOM1', 'old')
+    refuseTokens()
+    expect(await reconnectCatan({ attempts: 1, delayMs: 0 })).toBe(true)
+    expect(tokenStorage.getFor('ROOM1')).toBe('tok-2')
+  })
+  it('Rejoin says so when the match is gone', async () => {
+    tokenStorage.setFor('ROOM1', 'old')
+    stubFetch({})
+    await rejoinMatch()
+    expect(useCatanStore.getState()).toMatchObject({ status: 'error', toast: 'That match has ended.' })
+  })
+})
+
+describe('the name in a join link', () => {
+  const join = async (search: string) => {
+    vi.stubGlobal('window', { location: { search } })
+    welcomeAll()
+    await joinCatanMatch('ROOM1')
+    return FakeWs.last.sentMessages()[0]
+  }
+  it('goes to the table', async () => {
+    expect(await join('?join=ROOM1&name=%20Ana%20')).toEqual({ t: 'hello', displayName: 'Ana' })
+    expect(launchName('?name=' + encodeURIComponent('שלום 你好'))).toBe('שלום 你好')
+  })
+  it('goes along with a seat', async () => {
+    expect(await join('?join=ROOM1&seat=st_x&name=Ana')).toEqual({ t: 'hello', seatToken: 'st_x', displayName: 'Ana' })
+  })
+  it('is left out when blank', async () => {
+    expect(await join('?join=ROOM1&name=%20')).toEqual({ t: 'hello' })
+    expect(launchName('?name=%00%E2%80%AE')).toBeUndefined()
+    expect(launchName('?name=%E2%80%8B')).toBeUndefined()
+  })
+  it('is cut to 20 characters without splitting an emoji', () => {
+    expect(launchName(`?name=${'a'.repeat(100)}`)).toBe('a'.repeat(20))
+    expect(launchName(`?name=${encodeURIComponent('🎲'.repeat(30))}`)).toBe('🎲'.repeat(20))
+  })
+  it('never passes the 64 units the server takes, whole characters only', () => {
+    const family = '👨‍👩‍👧‍👦'
+    expect(launchName(`?name=${encodeURIComponent(family.repeat(20))}`)).toBe(family.repeat(5))
+  })
+  it('is not sent when taking a seat back', async () => {
+    tokenStorage.setFor('ROOM1', 'tok-9')
+    expect(await join('?join=ROOM1&name=Ana')).toEqual({ t: 'hello', token: 'tok-9' })
   })
 })
