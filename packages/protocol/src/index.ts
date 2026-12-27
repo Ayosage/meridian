@@ -50,7 +50,7 @@ const resourceMapSchema = z
   .strict()
 
 const boardId = z.string().min(1).max(64)
-const seatSchema = z.number().int().nonnegative().max(3)
+const seatSchema = z.number().int().nonnegative().max(7)
 
 /**
  * Client -> server Catan intents. NO player field — the server derives the
@@ -107,7 +107,14 @@ const catanIntentWithoutDevSchema = z.discriminatedUnion('type', [
       ]),
     })
     .strict(),
-  z.object({ type: z.literal('confirmTrade'), partner: seatSchema }).strict(),
+  z
+    .object({
+      type: z.literal('confirmTrade'),
+      partner: seatSchema,
+      // the terms the player saw: a counter can change between the look and the click
+      expect: z.object({ give: resourceMapSchema, get: resourceMapSchema }).strict().optional(),
+    })
+    .strict(),
   z.object({ type: z.literal('cancelTrade') }).strict(),
   z.object({ type: z.literal('endTurn') }).strict(),
 ])

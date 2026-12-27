@@ -3,6 +3,7 @@ import type { CatanEvent } from '@meridian/protocol'
 import { RESOURCES, type Resource } from '@meridian/rules'
 import { seatColor } from '../scene/catan/palette'
 import { useCatanStore, type EventLogEntry } from '../scene/catan/catanStore'
+import { seatLabel } from '../scene/catan/hudLogic'
 import { ResourceIcon } from './ResourceIcon'
 import './hud.css'
 
@@ -43,15 +44,15 @@ export function eventLine(event: CatanEvent): LineSegment[] {
       const segs: LineSegment[] = [seatSeg(event.player), text(` rolled ${event.total}`)]
       const gainEntries = Object.entries(event.gains)
       // A bank-shortage wipe explains the silence better than "no production"
-      if (gainEntries.length === 0 && !event.denied?.length) segs.push(text(' — no production'))
+      if (gainEntries.length === 0 && !event.denied?.length) segs.push(text(', nothing produced'))
       for (const [s, gain] of gainEntries) {
-        segs.push(text(' · '), seatSeg(Number(s)), text(' +'), ...mapSegs(gain))
+        segs.push(text(', '), seatSeg(Number(s)), text(' +'), ...mapSegs(gain))
       }
       if (event.denied?.length) {
-        segs.push(text(' — '), ...event.denied.map((r) => res(r)), text(' exhausted — nobody paid'))
+        segs.push(text(', '), ...event.denied.map((r) => res(r)), text(' ran out, so nobody was paid'))
       }
       if (event.robbed?.length) {
-        segs.push(text(' · robber blocked '), ...event.robbed.map((r) => res(r)))
+        segs.push(text(', robber blocked '), ...event.robbed.map((r) => res(r)))
       }
       return segs
     }
@@ -62,7 +63,7 @@ export function eventLine(event: CatanEvent): LineSegment[] {
     case 'robber': {
       const segs: LineSegment[] = [seatSeg(event.player), text(' moved the robber')]
       if (event.victim !== null) {
-        segs.push(text(' — stole '))
+        segs.push(text(' and stole '))
         segs.push(event.stolen ? res(event.stolen) : text('a card'))
         segs.push(text(' from '), seatSeg(event.victim))
       }
@@ -71,7 +72,7 @@ export function eventLine(event: CatanEvent): LineSegment[] {
     case 'monopoly': {
       const segs: LineSegment[] = [seatSeg(event.player), text(' played Monopoly on '), res(event.resource)]
       for (const [s, n] of Object.entries(event.taken)) {
-        segs.push(text(' · '), seatSeg(Number(s)), text(` −${n}`))
+        segs.push(text(', '), seatSeg(Number(s)), text(` −${n}`))
       }
       return segs
     }
@@ -86,7 +87,7 @@ export function eventLine(event: CatanEvent): LineSegment[] {
     case 'build':
       return [seatSeg(event.player), text(` built a ${event.piece}`)]
     case 'bankTrade':
-      return [seatSeg(event.player), text(' bank-traded '), res(event.give, event.giveCount), text(' → '), res(event.get)]
+      return [seatSeg(event.player), text(' bank-traded '), res(event.give, event.giveCount), text(' for '), res(event.get)]
     case 'offer':
       return [seatSeg(event.player), text(' offered '), ...mapSegs(event.give), text(' for '), ...mapSegs(event.get)]
     case 'tradeResponse':
@@ -165,8 +166,9 @@ const Line = memo(function Line({
             </span>
           )
         return (
-          <span className="log-seat" key={i} style={{ color: seatColor(seg.seat) }}>
-            {seg.seat === seat ? 'You' : seatNames[seg.seat] || `P${seg.seat + 1}`}
+          <span className="log-seat" key={i}>
+            <span className="dot" style={{ background: seatColor(seg.seat) }} aria-hidden="true" />
+            {seg.seat === seat ? 'You' : seatLabel(seatNames, seg.seat)}
           </span>
         )
       })}
@@ -174,7 +176,15 @@ const Line = memo(function Line({
   )
 })
 
-const TICKER_LINES = 4
+const TICKER_LINES = 1
+
+/** The same line as words, for a screen reader. */
+function lineText(event: CatanEvent, seat: number | null, seatNames: readonly string[]): string {
+  return eventLine(event)
+    .map((s) => (s.t === 'text' ? s.text : s.t === 'res' ? `${s.n ?? 1} ${s.r} ` : s.seat === seat ? 'You' : seatNames[s.seat] || `Player ${s.seat + 1}`))
+    .join('')
+    .replace(/ +(?=,|$)| +(?= )/g, '')
+}
 
 /**
  * Always-visible action ticker anchored under the player cards (Task 15
@@ -200,11 +210,14 @@ export function ActionLogView({
   seatNames?: readonly string[]
 }) {
   const [open, setOpen] = useState(false)
+  const latest = eventLog[0]?.event
+  const mine = latest && (affectsSeat(latest, seat) || (latest.kind === 'roll' && latest.player === seat))
 
   return (
     <div className="action-log" data-testid="action-log-ticker">
-      <button type="button" className="action-log-header" data-testid="action-log-toggle" onClick={() => setOpen((o) => !o)}>
-        Log {open ? '▾' : '▸'}
+      <div className="visually-hidden" role="status">{mine ? lineText(latest, seat, seatNames) : ''}</div>
+      <button type="button" className="action-log-header" data-testid="action-log-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? 'Close log' : 'Log'}
       </button>
       {!open && eventLog.slice(0, TICKER_LINES).map((e) => <Line event={e.event} seat={seat} seatNames={seatNames} key={e.id} />)}
       {open && (

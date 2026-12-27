@@ -77,6 +77,33 @@ function resolvePorts(coords: readonly Coord[], size: BoardSize): Port[] {
   })
 }
 
+const isRed = (token: number) => token === 6 || token === 8
+
+/**
+ * Tokens for a board that does not follow the spiral. The 6s and 8s go down
+ * first, each closing off its neighbours, so no two can touch. Shuffling all
+ * the tokens and hoping missed a thousand times in a row about once in 120
+ * boards. Null when the reds painted themselves into a corner: try again.
+ */
+function scatterTokens(rng: Rng, coords: readonly Coord[], terrains: readonly Terrain[], pool: readonly number[]): number[] | null {
+  const reds = shuffle(rng, pool.filter(isRed))
+  const rest = shuffle(rng, pool.filter((t) => !isRed(t)))
+  const closed = new Set<string>()
+  const redAt = new Map<number, number>()
+  for (const i of shuffle(rng, coords.map((_, i) => i))) {
+    const token = reds[redAt.size]
+    if (token === undefined) break
+    const c = coords[i]!
+    if (terrains[i] === 'desert' || closed.has(coordKey(c))) continue
+    redAt.set(i, token)
+    closed.add(coordKey(c))
+    for (const n of neighbors(c)) closed.add(coordKey(n))
+  }
+  if (redAt.size < reds.length) return null
+  let r = 0
+  return coords.flatMap((_, i) => (terrains[i] === 'desert' ? [] : [redAt.get(i) ?? rest[r++]!]))
+}
+
 const MAX_RANDOM_ATTEMPTS = 1000
 
 export function generateBoard(rng: Rng, layout: 'beginner' | 'random' = 'random', radius: 2 | 3 = 2): CatanBoard {
@@ -92,9 +119,10 @@ export function generateBoard(rng: Rng, layout: 'beginner' | 'random' = 'random'
     let attempt = 0
     do {
       if (++attempt > MAX_RANDOM_ATTEMPTS) throw new Error('could not generate a valid random board')
-      const tokens = size.spiralTokens ? size.tokenPool : shuffle(rng, size.tokenPool)
-      hexes = assignTokens(coords, shuffle(rng, size.terrainPool), tokens)
-    } while (validateBoard(hexes, size) !== null)
+      const terrains = shuffle(rng, size.terrainPool)
+      const tokens = size.spiralTokens ? size.tokenPool : scatterTokens(rng, coords, terrains, size.tokenPool)
+      hexes = tokens ? assignTokens(coords, terrains, tokens) : []
+    } while (hexes.length === 0 || validateBoard(hexes, size) !== null)
   }
   const desert = hexes.find((h) => h.terrain === 'desert')!
   return { hexes, ports: resolvePorts(coords, size), robber: coordKey(desert.coord) }

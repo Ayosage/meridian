@@ -2,7 +2,7 @@ import { RESOURCES, type CatanClientState, type Resource } from '@meridian/rules
 import { sendCatanIntent } from '../net/catan'
 import { useCatanStore } from '../scene/catan/catanStore'
 import { ResourceIcon } from './ResourceIcon'
-import { bankRates, offerResponsesFor, selectionTotal, type ResourceSelection } from '../scene/catan/tradeLogic'
+import { bankRates, canTrade, offerResponsesFor, type ResourceSelection } from '../scene/catan/tradeLogic'
 import { seatLabel } from '../scene/catan/hudLogic'
 import './hud.css'
 
@@ -38,8 +38,8 @@ export function StepperRow({
           <span className="res-name"><ResourceIcon r={r} />{r}</span>
           <span className="res-count">{sel[r]}</span>
           <div className="steppers">
-            <button type="button" className="mini-btn" data-testid={`${prefix}-minus-${r}`} disabled={sel[r] <= 0} onClick={() => onDec(r)}>&minus;</button>
-            <button type="button" className="mini-btn" data-testid={`${prefix}-plus-${r}`} disabled={hand !== null && sel[r] >= hand[r]} onClick={() => onInc(r)}>+</button>
+            <button type="button" className="mini-btn" data-testid={`${prefix}-minus-${r}`} aria-label={`One less ${r}`} disabled={sel[r] <= 0} onClick={() => onDec(r)}>&minus;</button>
+            <button type="button" className="mini-btn" data-testid={`${prefix}-plus-${r}`} aria-label={`One more ${r}`} disabled={hand !== null && sel[r] >= hand[r]} onClick={() => onInc(r)}>+</button>
           </div>
         </div>
       ))}
@@ -67,14 +67,14 @@ function Composer({ view, seat }: { view: CatanClientState; seat: number }) {
   const rates = bankRates(view, seat)
 
   return (
-    <div className="trade-panel" data-testid="trade-panel">
+    <div className="trade-panel sign" data-testid="trade-panel">
       <div className="trade-panel-header">
         <span className="title">Trade</span>
         <div className="trade-tabs">
-          <button type="button" data-testid="trade-tab-players" className={tradeTab === 'players' ? 'trade-tab active' : 'trade-tab'} onClick={() => setTradeTab('players')}>Players</button>
-          <button type="button" data-testid="trade-tab-bank" className={tradeTab === 'bank' ? 'trade-tab active' : 'trade-tab'} onClick={() => setTradeTab('bank')}>Bank</button>
+          <button type="button" data-testid="trade-tab-players" aria-pressed={tradeTab === 'players'} className={tradeTab === 'players' ? 'trade-tab active' : 'trade-tab'} onClick={() => setTradeTab('players')}>Players</button>
+          <button type="button" data-testid="trade-tab-bank" aria-pressed={tradeTab === 'bank'} className={tradeTab === 'bank' ? 'trade-tab active' : 'trade-tab'} onClick={() => setTradeTab('bank')}>Bank</button>
         </div>
-        <button type="button" className="mini-btn" data-testid="trade-close" onClick={toggleTrade}>&times;</button>
+        <button type="button" className="trade-tab" data-testid="trade-close" onClick={toggleTrade}>Close</button>
       </div>
       {tradeTab === 'players' ? (
         <>
@@ -84,9 +84,9 @@ function Composer({ view, seat }: { view: CatanClientState; seat: number }) {
           <StepperRow sel={tradeGet} hand={null} prefix="trade-get" onInc={incTradeGet} onDec={decTradeGet} />
           <button
             type="button"
-            className="modal-submit"
+            className="btn gold"
             data-testid="trade-offer-submit"
-            disabled={selectionTotal(tradeGive) === 0 || selectionTotal(tradeGet) === 0}
+            disabled={!canTrade(tradeGive, tradeGet)}
             onClick={() => submitOffer(sendCatanIntent)}
           >
             Offer to players
@@ -101,6 +101,7 @@ function Composer({ view, seat }: { view: CatanClientState; seat: number }) {
                 type="button"
                 key={r}
                 data-testid={`bank-give-${r}`}
+                aria-pressed={bankGive === r}
                 className={bankGive === r ? 'bank-chip selected' : 'bank-chip'}
                 disabled={view.you.resources[r] < rates[r]}
                 onClick={() => setBankGive(r)}
@@ -117,26 +118,28 @@ function Composer({ view, seat }: { view: CatanClientState; seat: number }) {
                 type="button"
                 key={r}
                 data-testid={`bank-get-${r}`}
+                aria-pressed={bankGet === r}
                 className={bankGet === r ? 'bank-chip selected' : 'bank-chip'}
                 disabled={view.bank[r] < 1}
                 onClick={() => setBankGet(r)}
               >
                 <span className="res-name"><ResourceIcon r={r} />{r}</span>
+                <span className="bank-rate">{view.bank[r]} left</span>
               </button>
             ))}
           </div>
           <button
             type="button"
-            className="modal-submit"
+            className="btn gold"
             data-testid="bank-trade-submit"
             disabled={bankGive === null || bankGet === null || bankGive === bankGet}
             onClick={() => submitBankTrade(sendCatanIntent)}
           >
             {bankGive !== null && bankGet !== null && bankGive !== bankGet
-              ? `Trade ${rates[bankGive]} ${bankGive} → 1 ${bankGet}`
+              ? `Trade ${rates[bankGive]} ${bankGive} for 1 ${bankGet}`
               : 'Trade with the bank'}
           </button>
-          <div className="trade-footnote">2:1 on a matching port · 3:1 with a generic port</div>
+          <div className="trade-footnote">A matching port trades 2 for 1, a plain port 3 for 1.</div>
         </>
       )}
     </div>
@@ -152,14 +155,14 @@ function OfferReview({ view, seat }: { view: CatanClientState; seat: number }) {
   if (!responses || !offer) return null
 
   return (
-    <div className="trade-panel" data-testid="offer-review">
+    <div className="trade-panel sign" data-testid="offer-review">
       <div className="trade-panel-header">
         <span className="title">Your offer</span>
         <button type="button" className="trade-tab" data-testid="offer-cancel" onClick={() => cancelOpenTrade(sendCatanIntent)}>Cancel</button>
       </div>
       <div className="offer-terms">
         <TermChips terms={offer.give} />
-        <span>→</span>
+        <span>for</span>
         <TermChips terms={offer.get} />
       </div>
       <div className="response-rows">
@@ -167,15 +170,15 @@ function OfferReview({ view, seat }: { view: CatanClientState; seat: number }) {
           <div className="response-row" key={r.seat}>
             <span className="response-name">{seatLabel(seatNames, r.seat)}</span>
             <span className={`response-status ${r.kind}`}>
-              {r.kind === 'waiting' && 'Waiting…'}
+              {r.kind === 'waiting' && 'Waiting'}
               {r.kind === 'accept' && 'Accepted'}
               {r.kind === 'reject' && 'Declined'}
               {r.kind === 'counter' && (
-                <>Counter · you give <TermChips terms={r.youGive} />, get <TermChips terms={r.youGet} /></>
+                <>Wants <TermChips terms={r.youGive} /> for <TermChips terms={r.youGet} /></>
               )}
             </span>
             {(r.kind === 'accept' || r.kind === 'counter') && (
-              <button type="button" className="confirm-btn" data-testid={`confirm-trade-${r.seat}`} onClick={() => confirmTradeWith(r.seat, sendCatanIntent)}>
+              <button type="button" className="btn gold small" data-testid={`confirm-trade-${r.seat}`} onClick={() => confirmTradeWith(r.seat, sendCatanIntent)}>
                 Confirm
               </button>
             )}

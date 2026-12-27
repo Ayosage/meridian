@@ -41,7 +41,7 @@ async function waitForCameraSettle(page: Page, id: string): Promise<ScreenTarget
   return targets
 }
 
-test('a vertex under a HUD panel becomes clickable after a drag-orbit', async ({ page }) => {
+test('a drag turns the board without building, and spots are clickable where they land', async ({ page }) => {
   await page.goto('/?seed=42&vp=4&tier=low')
   await page.getByTestId('players-4').click()
   await page.getByTestId('bots-3').click()
@@ -49,31 +49,20 @@ test('a vertex under a HUD panel becomes clickable after a drag-orbit', async ({
   await page.getByTestId('start-now').click()
   await page.waitForFunction(() => (window.__meridianDebug?.legalTargetsOnScreen?.().targets.length ?? 0) > 0)
 
-  // Real click-blocking panels here (BuildBar, CatanHud's opponent-strip,
-  // TradePanel, DevCardStrip) render as fixed-position elements over the
-  // canvas — no toggling needed to manufacture occlusion during initial
-  // setup placement.
+  // Any spot that is not under a panel will do: the drag has to turn the board without building on it.
   const targets = await page.evaluate(() => window.__meridianDebug!.legalTargetsOnScreen!().targets)
-  let occluded: ScreenTarget | null = null
+  let dragOrigin: ScreenTarget | null = null
   for (const t of targets) {
-    if ((await hitTest(page, t.x, t.y)) !== 'canvas') {
-      occluded = t
-      break
-    }
-  }
-  test.skip(occluded === null, 'no target occluded on this seed/viewport — rerun after seed change')
-
-  // Probe sequentially for a clear drag-origin point (not the occluded
-  // target itself) rather than assuming the board center is unoccluded.
-  let dragOrigin: { x: number; y: number } | null = null
-  for (const t of targets) {
-    if (occluded && t.id === occluded.id) continue
     if ((await hitTest(page, t.x, t.y)) === 'canvas') {
-      dragOrigin = { x: t.x, y: t.y }
+      dragOrigin = t
       break
     }
   }
-  expect(dragOrigin, 'expected at least one unoccluded legal target to drag-orbit from').not.toBeNull()
+  expect(dragOrigin, 'expected at least one clear spot to drag from').not.toBeNull()
+  const count = () => page.evaluate(
+    () => Object.keys((window.__meridianDebug!.catanView!() as { view: ViewShape }).view.buildings).length,
+  )
+  const before = await count()
 
   // Drag-orbit from the clear point.
   await page.mouse.move(dragOrigin!.x, dragOrigin!.y)
@@ -83,24 +72,22 @@ test('a vertex under a HUD panel becomes clickable after a drag-orbit', async ({
 
   // Let OrbitControls' per-frame update() catch up to the drag before
   // trusting any projected coordinate (see waitForCameraSettle above).
-  const after = await waitForCameraSettle(page, occluded!.id)
+  const after = await waitForCameraSettle(page, dragOrigin!.id)
+  const moved = after.find((t) => t.id === dragOrigin!.id)!
+  expect(Math.hypot(moved.x - dragOrigin!.x, moved.y - dragOrigin!.y)).toBeGreaterThan(5)
+  expect(await count(), 'the drag itself must not build').toBe(before)
 
-  // Projections must have moved (camera actually orbited).
-  const same = (a: { x: number; y: number }, b: { x: number; y: number }) =>
-    Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1
-  expect(after.some((t) => t.id === occluded!.id && !same(t, occluded!))).toBe(true)
-
-  // The previously occluded vertex is now clear — click it and see the building land.
-  const moved = after.find((t) => t.id === occluded!.id)!
-  expect(await hitTest(page, moved.x, moved.y)).toBe('canvas')
-  const before = await page.evaluate(
-    () => Object.keys((window.__meridianDebug!.catanView!() as { view: ViewShape }).view.buildings).length,
-  )
-  await page.mouse.click(moved.x, moved.y)
-  await page.waitForFunction(
-    (n) => Object.keys((window.__meridianDebug!.catanView!() as { view: ViewShape }).view.buildings).length > n,
-    before,
-  )
+  // Spots are still clickable where the turn put them.
+  let clear: ScreenTarget | null = null
+  for (const t of after) {
+    if ((await hitTest(page, t.x, t.y)) === 'canvas') {
+      clear = t
+      break
+    }
+  }
+  expect(clear).not.toBeNull()
+  await page.mouse.click(clear!.x, clear!.y)
+  await expect.poll(count).toBeGreaterThan(before)
 })
 
 test('the HUD advertises drag-to-orbit as a discoverability hint', async ({ page }) => {

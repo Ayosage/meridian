@@ -4,7 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-08-15",
   "compatibility_flags": ["nodejs_compat"],
-  "vars": { "CLIENT_ORIGIN": "http://localhost:5173", "APP_VERSION": "dev" },
+  "vars": { "CLIENT_ORIGIN": "http://localhost:5173", "HUB_ORIGIN": "http://localhost:5180", "APP_VERSION": "dev" },
   "durable_objects": { "bindings": [{ "name": "MATCH", "class_name": "CatanMatch" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CatanMatch"] }],
   // Per-IP abuse guards (src/guard.ts). Opening a room costs a Durable

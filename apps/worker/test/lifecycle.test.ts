@@ -1,5 +1,7 @@
 import { env, runDurableObjectAlarm } from 'cloudflare:test'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { CatanState } from '@meridian/rules'
+import { catanAdapter } from '../src/catan/adapter'
 import { createRoom, openHost, Seat } from './ws'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -105,5 +107,63 @@ describe('lifecycle', () => {
     const d = (await stub.deadlinesForTest())!
     expect(d.webhook).toBeGreaterThan(Date.now() + 1000)
     expect(n).toBe(1)
+  })
+})
+
+describe('a player who is there but not playing', () => {
+  it('has the turn moved on for them, and the clock travels with the view', async () => {
+    const stub = env.MATCH.getByName('IDLE')
+    await stub.create({ players: 3, bots: 0, clientOrigin: 'x', knobs: { seed: 5, turnMs: 30 } })
+    const seats = [await openHost('IDLE'), await Seat.open('IDLE'), await Seat.open('IDLE')]
+    seats[0]!.send({ t: 'start' })
+    const first = (await seats[0]!.next('snapshot')).view as { buildings: object; clock: { endsAt: number; now: number } }
+    expect(first.clock.endsAt - first.clock.now).toBeGreaterThan(0)
+    expect(Object.keys(first.buildings)).toHaveLength(0)
+    await settle(40)
+    await runDurableObjectAlarm(stub)
+    const second = (await seats[0]!.next('snapshot')).view as { buildings: object; turn: { current: number } }
+    expect(Object.keys(second.buildings)).toHaveLength(1)
+  })
+})
+
+describe('the turn clock', () => {
+  type Clocked = CatanState & { clock: { endsAt: number; turnMs: number; away: readonly number[] } }
+  const rng = { next: () => 0.3 }
+  const start = () => catanAdapter.create({ playerCount: 3, seed: 1, now: 0 }, rng) as Clocked
+  const settle1 = (s: Clocked, now: number) => {
+    const intent = catanAdapter.drive(s, s.turn.current, 'pilot', rng, undefined).intent!
+    return catanAdapter.apply(s, intent, rng, now) as Clocked
+  }
+
+  it('starts over when the player it is waiting for moves', () => {
+    const s = start()
+    expect(s.clock.endsAt).toBe(120_000)
+    expect(settle1(s, 50_000).clock.endsAt).toBe(170_000)
+  })
+  it('gives the caretaker short steps, and someone who ran out before a shorter turn', () => {
+    const one = catanAdapter.expire!(start(), 120_000, rng).state as Clocked // seat 0: settlement
+    expect(one.clock).toMatchObject({ away: [0], endsAt: 125_000 })
+    const two = catanAdapter.expire!(one, 125_000, rng).state as Clocked // seat 0: road, on to seat 1
+    expect(two.turn.current).toBe(1)
+    expect(two.clock.endsAt).toBe(125_000 + 120_000)
+    const back = { ...two, turn: { ...two.turn, current: 2 }, clock: { ...two.clock, away: [0, 1, 2] } } as Clocked
+    expect(settle1(back, 200_000).clock.away).toEqual([0, 1])
+  })
+  it('stops while nobody is connected, and gives a full turn to whoever comes back', async () => {
+    const stub = env.MATCH.getByName('GONE')
+    await stub.create({ players: 3, bots: 2, clientOrigin: 'x', knobs: { seed: 5, turnMs: 60_000, botDelayMs: 60_000 } })
+    const me = await Seat.open('GONE')
+    const token = (await me.next('welcome')).token
+    me.send({ t: 'start' })
+    await me.next('snapshot')
+    expect((await stub.deadlinesForTest())!.game).not.toBeNull()
+    me.close()
+    await settle()
+    expect((await stub.deadlinesForTest())!.game).toBeNull()
+    await settle(30)
+    const back = await Seat.open('GONE', { token })
+    const view = (await back.next('snapshot')).view as { clock: { endsAt: number; now: number } }
+    expect(view.clock.endsAt - view.clock.now).toBeGreaterThan(59_900)
+    expect((await stub.deadlinesForTest())!.game).toBe(view.clock.endsAt)
   })
 })

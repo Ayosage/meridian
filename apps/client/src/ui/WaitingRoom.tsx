@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { configureLobby, leaveCatanMatch, startMatch } from '../net/catan'
 import { useCatanStore } from '../scene/catan/catanStore'
+import { seatColor } from '../scene/catan/palette'
 import { maxBots, startPlan, tableSummary, humanTarget, inviteLink } from './waitingRoomLogic'
-import { LobbyBackdrop } from './LobbyBackdrop'
 import { BOT_COUNTS, PLAYER_COUNTS, Segmented } from './Segmented'
 
-/** Copies text and reports "Copied" for a moment; silent if the clipboard API is missing. */
+/** Copies text and reports "Copied" for a moment, or says that copying is blocked. */
 function useCopy(): [copied: string | null, copy: (label: string, text: string) => void] {
   const [copied, setCopied] = useState<string | null>(null)
   useEffect(() => {
@@ -15,8 +15,8 @@ function useCopy(): [copied: string | null, copy: (label: string, text: string) 
   }, [copied])
   const copy = (label: string, text: string) => {
     const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined
-    if (!clipboard?.writeText) return
-    void clipboard.writeText(text).then(() => setCopied(label), () => undefined)
+    if (!clipboard?.writeText) return setCopied('blocked')
+    void clipboard.writeText(text).then(() => setCopied(label), () => setCopied('blocked'))
   }
   return [copied, copy]
 }
@@ -49,8 +49,7 @@ export function WaitingRoom() {
       : ''
 
   return (
-    <div className="lobby waiting-room">
-      <LobbyBackdrop />
+    <main className="lobby waiting-room">
       <div className="lobby-panel">
       <h1 className="lobby-title">Meridian</h1>
 
@@ -65,28 +64,28 @@ export function WaitingRoom() {
           Send the code or the link to your friends. The match starts when {isHost ? 'you press Start now' : 'the host presses Start now'}; bots take any empty seats.
         </p>
         <div className="wr-actions">
-          <button type="button" className="wr-btn" data-testid="copy-code" onClick={() => copy('code', code)}>
+          <button type="button" className="btn" data-testid="copy-code" onClick={() => copy('code', code)}>
             {copied === 'code' ? 'Copied' : 'Copy code'}
           </button>
-          <button type="button" className="wr-btn" data-testid="copy-link" onClick={() => copy('link', link)}>
+          <button type="button" className="btn" data-testid="copy-link" onClick={() => copy('link', link)}>
             {copied === 'link' ? 'Copied' : 'Copy invite link'}
           </button>
         </div>
+        {copied === 'blocked' && <p className="error" role="alert">Copying is blocked here. Read the code out instead.</p>}
       </section>
 
       <ul className="seat-list" aria-label="seats">
         {seats.map((_, i) => (
           <li key={i}>
-            <span className={`dot ${connected[i] ? 'connected' : 'disconnected'}`} aria-hidden="true" />
-            {seatNames[i] || `Player ${i + 1}`}
-            {i === seat ? ' (you)' : ''}
-            <span className="visually-hidden">{connected[i] ? ', connected' : ', disconnected'}</span>
+            <span className="dot" style={{ background: seatColor(i) }} aria-hidden="true" />
+            <span className="seat-name" dir="auto">{seatNames[i] || `Player ${i + 1}`}</span>
+            <span className="seat-note">{!connected[i] ? 'Reconnecting' : i === seat ? 'You' : i === 0 ? 'Host' : ''}</span>
           </li>
         ))}
         {Array.from({ length: botCount }, (_, i) => (
           <li key={`bot-${i}`} data-testid={`bot-seat-${i}`}>
-            <span className="dot connected" aria-hidden="true" />
-            Bot {i + 1}
+            <span className="dot" style={{ background: seatColor(seats.length + i) }} aria-hidden="true" />
+            <span className="seat-name">Bot {i + 1}</span>
           </li>
         ))}
       </ul>
@@ -104,6 +103,7 @@ export function WaitingRoom() {
               options={PLAYER_COUNTS}
               value={table}
               prefix="players"
+              isDisabled={(n) => n < seats.length}
               onChange={(n) => configureLobby(n, Math.min(botCount, maxBots(n, seats.length)))}
             />
           </fieldset>
@@ -120,7 +120,7 @@ export function WaitingRoom() {
           </fieldset>
           {start.kind === 'ready' && (
             <>
-              <button type="button" className="wr-btn primary" data-testid="start-now" onClick={startMatch}>
+              <button type="button" className="btn gold" data-testid="start-now" onClick={startMatch}>
                 Start now
               </button>
               <p className="wr-help" data-testid="start-hint">
@@ -135,10 +135,10 @@ export function WaitingRoom() {
         </p>
       )}
 
-      <button type="button" className="wr-btn quiet" data-testid="leave-match" onClick={leaveCatanMatch}>
+      <button type="button" className="btn quiet" data-testid="leave-match" onClick={leaveCatanMatch}>
         Leave match
       </button>
       </div>
-    </div>
+    </main>
   )
 }

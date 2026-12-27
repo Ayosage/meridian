@@ -10,8 +10,8 @@ export function ConnectionBanner() {
   const status = useCatanStore((s) => s.status)
   if (status !== 'reconnecting') return null
   return (
-    <div className="connection-strip" role="status" aria-live="polite" data-testid="connection-strip">
-      Reconnecting to the match…
+    <div className="connection-strip sign" role="status" aria-live="polite" data-testid="connection-strip">
+      Reconnecting to the match
     </div>
   )
 }

@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react'
+import type { EffectComposer as EffectComposerImpl } from 'postprocessing'
+import { ReleaseShared } from '../ReleaseShared'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { Bloom, EffectComposer, N8AO, Vignette } from '@react-three/postprocessing'
@@ -11,6 +13,7 @@ import { legalEdgesForMode, legalVerticesForMode, useCatanStore } from './catanS
 import { Highlights } from './Highlights'
 import { PickLayer } from './PickLayer'
 import { Pieces } from './Pieces'
+import { prefersReducedMotion } from '../../ui/motion'
 import { createWaterMaterial } from './waterMaterial'
 import { GoldenHourRig, SkyBackdrop } from './rig'
 
@@ -39,7 +42,10 @@ function Water({ hexes, size }: { hexes: CatanBoardData['hexes']; size: number }
     })
     return createWaterMaterial(centers)
   }, [hexes])
+  useEffect(() => () => mat.dispose(), [mat])
+  const still = useMemo(prefersReducedMotion, [])
   useFrame((_, dt) => {
+    if (still) return
     const t = mat.uniforms['uTime']
     if (t) t.value += dt
   })
@@ -156,6 +162,27 @@ function CatanDebugHooks() {
   return null
 }
 
+/** A lost WebGL context that does not come back becomes an error, so the SceneBoundary above can say so. */
+function ContextWatch() {
+  const gl = useThree((s) => s.gl)
+  const [lost, setLost] = useState(false)
+  useEffect(() => {
+    const el = gl.domElement
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const onLost = () => void (timer = setTimeout(() => setLost(true), 3000))
+    const onRestored = () => clearTimeout(timer)
+    el.addEventListener('webglcontextlost', onLost)
+    el.addEventListener('webglcontextrestored', onRestored)
+    return () => {
+      clearTimeout(timer)
+      el.removeEventListener('webglcontextlost', onLost)
+      el.removeEventListener('webglcontextrestored', onRestored)
+    }
+  }, [gl])
+  if (lost) throw new Error('WebGL context lost')
+  return null
+}
+
 /**
  * `?tier=low` drops N8AO (the entire high/low fps gap per docs/PERF.md's
  * beauty-slice measurement) — same param + fallback as dev/slice/SliceScene.tsx.
@@ -218,11 +245,13 @@ export function fitDistance(radius: number, fovDeg: number, aspect: number): num
  * Only the distance is rewritten, never the direction, so a resize mid-match
  * keeps whatever angle the player has orbited to.
  */
-function BoardCamera({ radius, baseMaxDistance, enabled, autoRotate }: {
+function BoardCamera({ radius, baseMaxDistance, enabled, autoRotate, beside }: {
   radius: number
   baseMaxDistance: number
   enabled: boolean
   autoRotate: boolean
+  /** The lobby: leave room for the panel, on the left when wide and below when tall. */
+  beside: boolean
 }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const width = useThree((s) => s.size.width)
@@ -235,6 +264,13 @@ function BoardCamera({ radius, baseMaxDistance, enabled, autoRotate }: {
     camera.position.copy(dir.normalize().multiplyScalar(distance))
     camera.updateProjectionMatrix()
   }, [camera, distance])
+
+  useEffect(() => {
+    if (!beside) return
+    const wide = width > 860
+    camera.setViewOffset(width, height, wide ? -width * 0.17 : 0, wide ? 0 : height * 0.34, width, height)
+    return () => camera.clearViewOffset()
+  }, [camera, beside, width, height])
 
   return (
     <OrbitControls
@@ -271,6 +307,7 @@ export function CatanScene({
   // view.buildings/view.roads are still live per-snapshot (see Pieces' own
   // consumers); only board's identity is pinned above.
   const stableView = useMemo(() => ({ ...view, board }), [view, board])
+  const composer = useRef<EffectComposerImpl>(null)
   const tier = useRef(backdrop ? 'low' : qualityTier()).current
   // Size-aware presentation: the 37-hex board needs a higher rig, a longer
   // orbit leash, and a wider ocean.
@@ -299,6 +336,7 @@ export function CatanScene({
       // (The board's antialiasing comes from the composer, not from here.)
       gl={{ antialias: false, toneMappingExposure: 1.15 }}
     >
+      <ReleaseShared composer={composer} />
       <SkyBackdrop />
       <GoldenHourRig shadowExtent={big ? 8 : 5.5} />
       <CatanBoard board={board} />
@@ -311,6 +349,7 @@ export function CatanScene({
         baseMaxDistance={maxDist}
         enabled={!backdrop}
         autoRotate={backdrop && drift}
+        beside={backdrop}
       />
       {/* The composer owns the depth texture N8AO samples. postprocessing
           6.39.4 cloned that texture for its "stable" copy, and three shares
@@ -318,11 +357,12 @@ export function CatanScene({
           read and wrote the same image: ~250 GL_INVALID_OPERATIONs on entering
           a match, then a lost context. Fixed in 6.39.5, which is why the
           client pins it. */}
-      <EffectComposer>
+      <EffectComposer ref={composer}>
         {tier === 'high' ? <N8AO halfRes intensity={2.5} aoRadius={0.4} /> : <></>}
         <Bloom luminanceThreshold={1.1} intensity={0.35} mipmapBlur />
-        <Vignette eskil={false} offset={0.25} darkness={0.55} />
+        <Vignette eskil={false} offset={0.25} darkness={backdrop ? 0.2 : 0.4} />
       </EffectComposer>
+      <ContextWatch />
       {import.meta.env.DEV && !backdrop && <CatanDebugHooks />}
     </Canvas>
   )

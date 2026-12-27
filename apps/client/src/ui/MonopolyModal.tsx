@@ -1,6 +1,7 @@
 import { RESOURCES } from '@meridian/rules'
 import { sendCatanIntent } from '../net/catan'
 import { useCatanStore } from '../scene/catan/catanStore'
+import { Dialog } from './Dialog'
 import { ResourceIcon } from './ResourceIcon'
 import './hud.css'
 
@@ -13,19 +14,16 @@ export function MonopolyModal() {
   if (devModal !== 'monopoly') return null
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal">
-        <div className="modal-title">Monopoly</div>
-        <div className="modal-total">Name a resource — every player gives you all of theirs</div>
+    <Dialog title="Monopoly" onClose={closeDevModal}>
+        <p className="modal-total">Name a resource. Every player gives you all of theirs.</p>
         <div className="steal-victims">
           {RESOURCES.map((r) => (
-            <button type="button" className="steal-victim-btn" key={r} data-testid={`monopoly-pick-${r}`} onClick={() => submitMonopoly(r, sendCatanIntent)}>
+            <button type="button" className="btn choice" key={r} data-testid={`monopoly-pick-${r}`} onClick={() => submitMonopoly(r, sendCatanIntent)}>
               <ResourceIcon r={r} /> {r}
             </button>
           ))}
         </div>
-        <button type="button" className="trade-tab" data-testid="monopoly-cancel" onClick={closeDevModal}>Cancel</button>
-      </div>
-    </div>
+        <button type="button" className="btn quiet" data-testid="monopoly-cancel" onClick={closeDevModal}>Cancel</button>
+    </Dialog>
   )
 }

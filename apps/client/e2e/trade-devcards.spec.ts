@@ -62,9 +62,8 @@ async function seatOf(page: Page): Promise<number> {
  */
 async function readOpponentStat(page: Page, seat: number, label: 'dev' | 'knights'): Promise<number> {
   const text = (await page.getByTestId(`opponent-${seat}`).textContent()) ?? ''
-  const m = text.match(new RegExp(`(\\d+) ${label}`))
-  if (!m) throw new Error(`readOpponentStat: no "${label}" in ${JSON.stringify(text)}`)
-  return Number(m[1])
+  const m = text.match(new RegExp(`(\\d+) ${label.replace(/s$/, '')}`))
+  return m ? Number(m[1]) : 0 // a stat at zero is left off the card
 }
 
 /** "Dev cards · 24 in deck" off the strip header. */

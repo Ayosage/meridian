@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
+import { ReleaseShared } from '../scene/ReleaseShared'
+import { prefersReducedMotion } from './motion'
 import { faceQuaternion, type DieValue } from './diceFaces'
 
 const ASSETS = '/assets/dice'
@@ -38,7 +40,7 @@ function Die({ value, x }: { value: DieValue | null; x: number }) {
     // New roll: remember where we are, pick a fresh spin axis, restart clock.
     // (Null — the pre-roll reset — snaps straight to the idle pose instead.)
     anim.current.value = value
-    anim.current.startedAt = value === null ? null : performance.now()
+    anim.current.startedAt = value === null || prefersReducedMotion() ? null : performance.now()
     anim.current.from = group.current?.quaternion.clone() ?? IDLE.clone()
     anim.current.axis
       .set(Math.sin(x * 12.9898 + (value ?? 0) * 78.233), 1, Math.cos((value ?? 0) * 37.719))
@@ -90,12 +92,13 @@ export function DiceCanvas({ dice }: { dice: readonly [number, number] | null })
   return (
     <Canvas
       className="dice-canvas"
-      style={{ width: 76, height: 38 }}
+      style={{ width: 92, height: 46 }}
       frameloop="demand"
       dpr={[1, 2]}
       camera={{ position: [0, 0, 2.1], fov: 40 }}
       gl={{ alpha: true, antialias: true }}
     >
+      <ReleaseShared />
       <ambientLight intensity={0.9} />
       <directionalLight position={[2, 3, 4]} intensity={1.6} />
       <Die value={(dice?.[0] ?? null) as DieValue | null} x={-0.52} />

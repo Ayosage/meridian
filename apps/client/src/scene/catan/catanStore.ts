@@ -29,6 +29,7 @@ import {
   emptySelection,
   incomingOfferFor,
   incrementSelection,
+  offerResponsesFor,
   offerTradeIntent,
   selectionTotal,
   shouldAutoDecline,
@@ -249,6 +250,10 @@ interface CatanState {
   roomId: string | null
   seat: number | null
   view: CatanClientState | null
+  /** The next snapshot is the first after a (re)join: take it whatever its number. */
+  fresh: boolean
+  /** When the caretaker moves for whoever the table is waiting on, on this device's clock. */
+  turnEndsAt: number | null
   /** Action log: server-derived events, newest first, capped (ActionLog ticker). */
   eventLog: readonly EventLogEntry[]
   /** Last id handed to an eventLog entry; ids only ever grow within a match. */
@@ -258,6 +263,10 @@ interface CatanState {
   toastSeq: number
   winner: CatanMatchResult | null
   mode: Mode
+  /** The spot picked with the keyboard, if any (BoardKeys). */
+  cursor: string | null
+  /** Phones only: the build signs are a sheet that opens over the board. */
+  buildOpen: boolean
   /** Cards staged to discard while in `discard` mode; reset on entering it, and on submit. */
   discardSelection: DiscardSelection
   /** Lobby roster (waiting room), sessionIds by seat. */
@@ -300,6 +309,8 @@ interface CatanState {
   setLobby(seats: string[], connected: boolean[], targetPlayers: number, botCount: number, seatNames?: string[]): void
   ingestSnapshot(payload: CatanSnapshotPayload): void
   setMode(mode: Mode): void
+  setCursor(cursor: string | null): void
+  toggleBuildSheet(): void
   setToast(message: string | null): void
   ruleError(message: string): void
   setWinner(result: CatanMatchResult): void
@@ -326,6 +337,8 @@ interface CatanState {
   submitDiscard(send: SendIntent): void
   /** StealChooser: victim-seat click — sends moveRobber with that stealFrom. No-op outside steal mode. */
   clickStealVictim(victim: number, send: SendIntent): void
+  /** StealChooser: back to choosing a tile. */
+  cancelSteal(): void
 
   /** TradePanel: open/close the panel; opening resets composer staging. No-op while a forced mode is active. */
   toggleTrade(): void
@@ -387,12 +400,16 @@ const INITIAL = {
   roomId: null as string | null,
   seat: null as number | null,
   view: null as CatanClientState | null,
+  fresh: false,
+  turnEndsAt: null as number | null,
   eventLog: [] as readonly EventLogEntry[],
   eventSeq: 0,
   toast: null as string | null,
   toastSeq: 0,
   winner: null as CatanMatchResult | null,
   mode: IDLE_MODE,
+  cursor: null as string | null,
+  buildOpen: false,
   discardSelection: EMPTY_DISCARD,
   seats: [] as string[],
   connected: [] as boolean[],
@@ -418,19 +435,24 @@ export const useCatanStore = create<CatanState>((set, get) => ({
   tradeMute: loadTradeMute(),
 
   setStatus: (status) => set({ status }),
-  setJoined: (roomId) => set({ roomId, status: 'waiting' }),
+  // a different room starts clean; the same room keeps its board up while it reconnects
+  setJoined: (roomId) => set({ ...(roomId === get().roomId ? {} : INITIAL), roomId, status: 'waiting', fresh: true }),
   setSeat: (seat) => set({ seat }),
   setLobby: (seats, connected, targetPlayers, botCount, seatNames = []) => set({ seats, connected, targetPlayers, botCount, seatNames }),
 
   ingestSnapshot: (payload) => {
-    const { view, seat, mode, discardSelection } = get()
-    if (view !== null && payload.seq <= view.seq) return // stale; drop
+    const { view, mode, discardSelection, fresh } = get()
+    if (!fresh && view !== null && payload.seq <= view.seq) return // stale; drop
+    const seat = payload.view.you?.seat ?? get().seat
+    const clock = (payload.view as { clock?: { endsAt: number; now: number } }).clock
+    const myMain = payload.view.turn.phase === 'main' && payload.view.turn.current === seat && payload.view.winner === null
     const nextMode = deriveMode(payload.view, seat, mode)
     // Reset staged discards only on freshly entering discard mode — while
     // already in it (subsequent snapshots as other seats discard too) the
     // player's in-progress selection must survive.
     const enteringDiscard = nextMode.kind === 'discard' && mode.kind !== 'discard'
     const hadOpenTrade = view?.turn.openTrade != null
+    const prevCurrent = get().view?.turn.current
     const hasOpenTrade = payload.view.turn.openTrade != null
     const tradeResolved = hadOpenTrade && !hasOpenTrade
     // Our own offer just posted: the review panel replaces the composer, so the
@@ -460,6 +482,13 @@ export const useCatanStore = create<CatanState>((set, get) => ({
       : get().eventLog
     set({
       view: payload.view,
+      seat,
+      fresh: false,
+      turnEndsAt: clock ? clock.endsAt - clock.now + Date.now() : null,
+      // panels that only make sense on your own turn close when it passes
+      ...(myMain ? {} : { devModal: null, tradeOpen: false }),
+      // the build sheet also holds your cards, so it stays open to read on other turns
+      ...(nextMode.kind !== 'idle' || (prevCurrent === seat && payload.view.turn.current !== seat) ? { buildOpen: false } : {}),
       eventLog,
       eventSeq,
       mode: nextMode,
@@ -475,6 +504,8 @@ export const useCatanStore = create<CatanState>((set, get) => ({
   },
 
   setMode: (mode) => set({ mode }),
+  setCursor: (cursor) => set({ cursor }),
+  toggleBuildSheet: () => set({ buildOpen: !get().buildOpen, tradeOpen: false }),
   setToast: (toast) => set(toast === null ? { toast } : { toast, toastSeq: get().toastSeq + 1 }),
 
   ruleError: (message) => {
@@ -499,7 +530,7 @@ export const useCatanStore = create<CatanState>((set, get) => ({
   toggleBuildMode: (kind) => {
     const { mode } = get()
     if (STALE_IF_UNFORCED.has(mode.kind)) return // never override a forced discard/robber/steal mode
-    set({ mode: mode.kind === kind ? IDLE_MODE : { kind } })
+    set({ mode: mode.kind === kind ? IDLE_MODE : { kind }, buildOpen: false })
   },
 
   clickVertex: (vertex, send) => {
@@ -565,6 +596,10 @@ export const useCatanStore = create<CatanState>((set, get) => ({
     set({ discardSelection: EMPTY_DISCARD })
   },
 
+  cancelSteal: () => {
+    if (get().mode.kind === 'steal') set({ mode: { kind: 'robber' } })
+  },
+
   clickStealVictim: (victim, send) => {
     const { mode } = get()
     if (mode.kind !== 'steal') return
@@ -578,7 +613,7 @@ export const useCatanStore = create<CatanState>((set, get) => ({
     set(
       tradeOpen
         ? { tradeOpen: false }
-        : { tradeOpen: true, tradeTab: 'players', tradeGive: emptySelection(), tradeGet: emptySelection(), bankGive: null, bankGet: null },
+        : { tradeOpen: true, buildOpen: false, tradeTab: 'players', tradeGive: emptySelection(), tradeGet: emptySelection(), bankGive: null, bankGet: null },
     )
   },
   setTradeTab: (tradeTab) => set({ tradeTab }),
@@ -643,7 +678,15 @@ export const useCatanStore = create<CatanState>((set, get) => ({
     set({ counterDraft: null })
   },
   cancelCounter: () => set({ counterDraft: null }),
-  confirmTradeWith: (partner, send) => send({ type: 'confirmTrade', partner }),
+  confirmTradeWith: (partner, send) => {
+    const { view, seat } = get()
+    const offer = view?.turn.openTrade
+    const r = view && seat !== null ? offerResponsesFor(view, seat)?.find((x) => x.seat === partner) : undefined
+    // say which terms were on screen: a counter can change under the click
+    const expect =
+      r?.kind === 'accept' && offer ? { give: offer.give, get: offer.get } : r?.kind === 'counter' ? { give: r.youGive, get: r.youGet } : null
+    send({ type: 'confirmTrade', partner, ...(expect && get().turnEndsAt !== null ? { expect } : {}) })
+  },
   cancelOpenTrade: (send) => send({ type: 'cancelTrade' }),
 
   toggleTradeMute: () => {
@@ -664,9 +707,9 @@ export const useCatanStore = create<CatanState>((set, get) => ({
     if (view === null || seat === null) return
     if (STALE_IF_UNFORCED.has(mode.kind)) return
     if (!devHand(view, seat).some((g) => g.card === 'roadBuilding' && g.playable)) return
-    set({ mode: { kind: 'roadBuilding', staged: [] }, tradeOpen: false })
+    set({ mode: { kind: 'roadBuilding', staged: [] }, tradeOpen: false, buildOpen: false })
   },
-  openDevModal: (devModal) => set({ devModal, plentySelection: emptySelection() }),
+  openDevModal: (devModal) => set({ devModal, buildOpen: false, plentySelection: emptySelection() }),
   closeDevModal: () => set({ devModal: null }),
   incPlenty: (r) => {
     const { view, plentySelection } = get()

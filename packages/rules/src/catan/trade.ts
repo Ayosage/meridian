@@ -7,6 +7,7 @@ import {
   hasResources,
   subtractResources,
   totalResources,
+  RESOURCES,
   type Resource,
   type ResourceCount,
 } from './types'
@@ -34,6 +35,15 @@ export function applyBankTrade(
   return { ...state, players, bank }
 }
 
+/** A trade that hands over and asks for the same resource. */
+export function tradeOverlaps(give: Partial<ResourceCount>, get: Partial<ResourceCount>): boolean {
+  return RESOURCES.some((r) => (give[r] ?? 0) > 0 && (get[r] ?? 0) > 0)
+}
+
+function sameTerms(a: Partial<ResourceCount>, b: Partial<ResourceCount>): boolean {
+  return RESOURCES.every((r) => (a[r] ?? 0) === (b[r] ?? 0))
+}
+
 export function applyOfferTrade(
   state: CatanState,
   intent: { player: PlayerId; give: Partial<ResourceCount>; get: Partial<ResourceCount> },
@@ -42,6 +52,7 @@ export function applyOfferTrade(
   if (state.turn.openTrade) return err('BAD_TRADE', 'cancel the open offer first')
   if (totalResources(intent.give) === 0 || totalResources(intent.get) === 0)
     return err('BAD_TRADE', 'offers must give and get something')
+  if (tradeOverlaps(intent.give, intent.get)) return err('BAD_TRADE', 'a trade cannot ask for what it gives')
   if (!hasResources(state.players[intent.player]!.resources, intent.give))
     return err('CANT_AFFORD', 'you do not hold what you are offering')
   return {
@@ -69,6 +80,7 @@ export function applyRespondTrade(
   } else {
     if (totalResources(intent.response.give) === 0 || totalResources(intent.response.get) === 0)
       return err('BAD_TRADE', 'counters must give and get something')
+    if (tradeOverlaps(intent.response.give, intent.response.get)) return err('BAD_TRADE', 'a trade cannot ask for what it gives')
     if (!hasResources(state.players[intent.player]!.resources, intent.response.give))
       return err('CANT_AFFORD', 'you do not hold what you are countering with')
     response = { kind: 'counter', give: intent.response.give, get: intent.response.get }
@@ -84,7 +96,7 @@ export function applyRespondTrade(
 
 export function applyConfirmTrade(
   state: CatanState,
-  intent: { player: PlayerId; partner: PlayerId },
+  intent: { player: PlayerId; partner: PlayerId; expect?: { give: Partial<ResourceCount>; get: Partial<ResourceCount> } },
 ): CatanState | CatanRuleError {
   const offer = state.turn.openTrade
   if (state.turn.phase !== 'main' || !offer) return err('NO_TRADE', 'no open trade offer')
@@ -95,6 +107,8 @@ export function applyConfirmTrade(
   // accept -> posted terms; counter -> the countered terms
   const currentGives = response.kind === 'accept' ? offer.give : response.get
   const currentGets = response.kind === 'accept' ? offer.get : response.give
+  if (intent.expect && !(sameTerms(intent.expect.give, currentGives) && sameTerms(intent.expect.get, currentGets)))
+    return err('BAD_TRADE', 'the terms changed, look at the new offer')
   if (!hasResources(state.players[intent.player]!.resources, currentGives))
     return err('CANT_AFFORD', 'you no longer hold your side of the trade')
   if (!hasResources(state.players[intent.partner]!.resources, currentGets))

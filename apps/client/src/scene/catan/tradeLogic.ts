@@ -1,6 +1,6 @@
 import type { CatanClientIntent } from '@meridian/protocol'
 import {
-  bankTradeRate, hasResources, RESOURCES,
+  bankTradeRate, hasResources, RESOURCES, tradeOverlaps,
   type CatanClientState, type Resource, type ResourceCount,
 } from '@meridian/rules'
 
@@ -32,14 +32,19 @@ export function selectionToPartial(sel: ResourceSelection): Partial<ResourceCoun
   return out
 }
 
+/** Something on both sides, and nothing asked for that is also given. */
+export function canTrade(give: ResourceSelection, get: ResourceSelection): boolean {
+  return selectionTotal(give) > 0 && selectionTotal(get) > 0 && !tradeOverlaps(give, get)
+}
+
 export function offerTradeIntent(give: ResourceSelection, get: ResourceSelection): CatanClientIntent | null {
-  if (selectionTotal(give) === 0 || selectionTotal(get) === 0) return null
+  if (!canTrade(give, get)) return null
   return { type: 'offerTrade', give: selectionToPartial(give), get: selectionToPartial(get) }
 }
 
 /** `give` = what the responder hands over (mirrors the engine's respondTrade counter shape). */
 export function counterTradeIntent(give: ResourceSelection, get: ResourceSelection): CatanClientIntent | null {
-  if (selectionTotal(give) === 0 || selectionTotal(get) === 0) return null
+  if (!canTrade(give, get)) return null
   return { type: 'respondTrade', response: { give: selectionToPartial(give), get: selectionToPartial(get) } }
 }
 

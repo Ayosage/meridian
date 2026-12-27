@@ -1,4 +1,5 @@
 import type { CatanClientState } from '@meridian/rules'
+import type { Mode } from './catanStore'
 
 /**
  * Public VP for one seat, computed straight from the redacted view: hidden
@@ -24,8 +25,11 @@ export function publicVictoryPoints(view: CatanClientState, seat: number): numbe
  * through (see CatanState.seatNames), else "Player N" (1-based — seats are
  * 0-based internally and must never leak as-is into the UI).
  */
+const MAX_NAME = 24
 export function seatLabel(seatNames: readonly string[], seat: number): string {
-  return seatNames[seat] || `Player ${seat + 1}`
+  const name = Array.from(seatNames[seat] || `Player ${seat + 1}`)
+  // a name shares its line with what happened ("... wins"), so a very long one gives way
+  return name.length > MAX_NAME ? `${name.slice(0, MAX_NAME - 1).join('').trimEnd()}…` : name.join('')
 }
 
 export interface PlayerCardModel {
@@ -63,4 +67,44 @@ export function playerCards(
       autopilot: connected[i] === false,
     }
   })
+}
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** One line under a player's name. Zeroes say nothing, so they are left out. */
+export function playerStats(c: PlayerCardModel, view: CatanClientState): string {
+  return [
+    count(c.resourceCount, 'card'),
+    c.devCardCount > 0 && count(c.devCardCount, 'dev card'),
+    c.knightsPlayed > 0 && count(c.knightsPlayed, 'knight'),
+    view.awards.longestRoad === c.seat && 'longest road',
+    view.awards.largestArmy === c.seat && 'largest army',
+    c.autopilot && 'away',
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
+
+const PLACING: Partial<Record<Mode['kind'], string>> = {
+  placeRoad: 'Pick a spot for your road',
+  placeSettlement: 'Pick a spot for your settlement',
+  placeCity: 'Pick a settlement to grow into a city',
+}
+
+/** The sign at the top: whose turn it is, and what the table is waiting for. */
+export function turnMessage(view: CatanClientState, seat: number | null, mode: Mode, nameOf: (seat: number) => string): string {
+  const { current, phase, setup, openTrade } = view.turn
+  if (view.winner !== null) return view.winner === seat ? 'You win' : `${nameOf(view.winner)} wins`
+  if (phase === 'discard') {
+    const owing = Object.keys(view.turn.pendingDiscards).map(Number).filter((s) => (view.turn.pendingDiscards[s] ?? 0) > 0)
+    if (owing.includes(seat ?? -1)) return 'Seven rolled. Discard half your hand'
+    return owing.length === 1 ? `Waiting for ${nameOf(owing[0]!)} to discard` : `Waiting for ${owing.length} players to discard`
+  }
+  if (current !== seat) return `${nameOf(current)}'s turn`
+  if (phase === 'setup' && setup) return `Your turn. Place a ${setup.expect}`
+  if (phase === 'preRoll') return 'Your turn. Roll the dice'
+  if (phase === 'robber') return 'Pick a tile for the robber'
+  if (mode.kind === 'roadBuilding') return mode.staged.length === 0 ? 'Place your first free road' : 'Place your second free road'
+  if (PLACING[mode.kind]) return PLACING[mode.kind]!
+  return openTrade ? 'Your offer is open' : 'Your turn. Build or trade'
 }

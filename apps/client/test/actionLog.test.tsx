@@ -26,7 +26,7 @@ describe('eventLine', () => {
       eventLine({ kind: 'roll', player: 1, dice: [4, 4], total: 8, gains: {}, denied: ['wheat'] }),
     )
     expect(line).toContain('rolled 8')
-    expect(line).toContain('[1 wheat] exhausted — nobody paid')
+    expect(line).toContain('[1 wheat] ran out, so nobody was paid')
     expect(line).not.toContain('no production')
   })
 
@@ -136,7 +136,7 @@ describe('ActionLog render', () => {
     )
     expect(html).toContain('data-testid="action-log-ticker"')
     const entries = html.split('data-testid="action-log-entry"').length - 1
-    expect(entries).toBe(2)
+    expect(entries).toBe(1) // closed, the log shows the latest line only
     expect(html).toContain('affects-you')
     expect(html).toContain('You')
   })
