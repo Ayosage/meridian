@@ -13,7 +13,7 @@ done; art and UI polish are ongoing.
 
 | Component | Host | URL | Manage |
 |---|---|---|---|
-| Client | Vercel, team `ayo-b-dev`, project `meridian-client` | https://meridian-client-fawn.vercel.app | Vercel dashboard; root directory `apps/client`; rebuilds on every push to `main` |
+| Client | Vercel, team `ayo-b-dev`, project `meridian-client` | https://meridian.brandon.party | Vercel dashboard; root directory `apps/client`; rebuilds on every push to `main` |
 | Worker `meridian` (API, Durable Objects) | Cloudflare Workers, Workers Free | https://meridian.aexbrandon.workers.dev/healthz | `wrangler` from `apps/worker`; Cloudflare dashboard, account `0d20e2c235e4e7c443546c886a634f15` |
 | CI and Worker deploy | GitHub Actions | https://github.com/Ayosage/meridian/actions | `.github/workflows/ci.yml`, `deploy-worker.yml` |
 | Secrets | per host | | `LAUNCH_TOKEN`: `wrangler secret put` (value in `~/.config/meridian-steward/LAUNCH_TOKEN` on Brandon's machine). `VITE_SERVER_URL`: Vercel env. `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`: GitHub repo secrets |
@@ -158,7 +158,7 @@ Manual Worker deploy, from `apps/worker`, with both flags every time:
 
     pnpm exec wrangler deploy \
       --var APP_VERSION:$(git rev-parse --short HEAD) \
-      --var CLIENT_ORIGIN:https://meridian-client-fawn.vercel.app
+      --var CLIENT_ORIGIN:https://meridian.brandon.party
 
 Verify: `curl -s https://meridian.aexbrandon.workers.dev/healthz` reports
 the new commit. Roll back: `pnpm exec wrangler rollback` from `apps/worker`;

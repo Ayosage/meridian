@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://meridian-client-fawn.vercel.app/sitemap.xml
+Sitemap: https://meridian.brandon.party/sitemap.xml
