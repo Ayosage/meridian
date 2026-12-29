@@ -52,15 +52,14 @@ describe('lifecycle', () => {
     expect(await stub.lobby()).toBeNull()
   })
 
-  it('a launched room keeps its launch window when the first arrival leaves again', async () => {
+  it('a launched room gives the others five minutes when the first arrival leaves again', async () => {
     const stub = env.MATCH.getByName('LIF5')
     await stub.create({ players: 4, bots: 2, launched: true, clientOrigin: 'x', knobs: { launchExpireMs: 60_000 } })
-    const before = (await stub.deadlinesForTest())!.expiry!
     const a = await Seat.open('LIF5')
     await a.next('welcome')
     a.close()
     await settle()
-    expect((await stub.deadlinesForTest())!.expiry).toBe(before)
+    expect((await stub.deadlinesForTest())!.expiry! - Date.now()).toBeGreaterThan(4 * 60_000)
   })
 
   it('abandonment with no humans posts an abandoned result to the callback', async () => {
