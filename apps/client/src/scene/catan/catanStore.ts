@@ -274,6 +274,8 @@ interface CatanState {
   connected: boolean[]
   /** Cosmetic pre-labels from a Discord launch; seat i shows seatNames[i] when present. */
   seatNames: string[]
+  /** While waiting: who is ready, seat by seat; null until the server says. */
+  people: { id: string; ready: boolean }[] | null
   targetPlayers: number | null
   /** Reserved bot seats (server appends bot players at match start; empty during 'waiting'). */
   botCount: number
@@ -307,6 +309,7 @@ interface CatanState {
   setJoined(roomId: string): void
   setSeat(seat: number): void
   setLobby(seats: string[], connected: boolean[], targetPlayers: number, botCount: number, seatNames?: string[]): void
+  setPeople(people: { id: string; ready: boolean }[]): void
   ingestSnapshot(payload: CatanSnapshotPayload): void
   setMode(mode: Mode): void
   setCursor(cursor: string | null): void
@@ -414,6 +417,7 @@ const INITIAL = {
   seats: [] as string[],
   connected: [] as boolean[],
   seatNames: [] as string[],
+  people: null as { id: string; ready: boolean }[] | null,
   targetPlayers: null as number | null,
   botCount: 0,
   tradeOpen: false,
@@ -439,6 +443,8 @@ export const useCatanStore = create<CatanState>((set, get) => ({
   setJoined: (roomId) => set({ ...(roomId === get().roomId ? {} : INITIAL), roomId, status: 'waiting', fresh: true }),
   setSeat: (seat) => set({ seat }),
   setLobby: (seats, connected, targetPlayers, botCount, seatNames = []) => set({ seats, connected, targetPlayers, botCount, seatNames }),
+
+  setPeople: (people) => set({ people }),
 
   ingestSnapshot: (payload) => {
     const { view, mode, discardSelection, fresh } = get()

@@ -89,6 +89,12 @@ export class Seat {
   }
 }
 
+/** Everyone but the host has to press it before Start works. */
+export async function ready(...seats: Seat[]): Promise<void> {
+  for (const s of seats) s.send({ t: 'ready', ready: true })
+  await new Promise((r) => setTimeout(r, 20))
+}
+
 /** Open as the first seat (host), wait for the welcome, and press Start: bots fill the empty seats. */
 export async function openHost(code: string, hello: Record<string, unknown> = {}): Promise<Seat> {
   const s = await Seat.open(code, hello)

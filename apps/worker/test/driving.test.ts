@@ -1,6 +1,6 @@
 import { env, runDurableObjectAlarm } from 'cloudflare:test'
 import { describe, expect, it } from 'vitest'
-import { createRoom, openHost, Seat } from './ws'
+import { createRoom, openHost, Seat, ready } from './ws'
 
 /** Fire alarms until the predicate holds or we give up. Alarms are stored deadlines; the test clock is real. */
 async function driveUntil(code: string, until: () => Promise<boolean> | boolean, max = 80) {
@@ -45,6 +45,7 @@ describe('driven seats', () => {
     const b = await Seat.open('DRV2')
     const c = await Seat.open('DRV2')
     await Promise.all([a, b, c].map((s) => s.next('welcome')))
+    await ready(b, c)
     a.send({ t: 'start' })
     await Promise.all([a, b, c].map((s) => s.next('snapshot')))
     // all humans connected: nothing to drive

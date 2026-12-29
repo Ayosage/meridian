@@ -17,7 +17,7 @@ const room = JSON.stringify({ players: 4, bots: 0 })
 
 describe('the games hub', () => {
   it('may open a room, look it up, and see that the game is up', async () => {
-    const opened = await call('POST', '/matches/open', { origin: HUB }, {}, room)
+    const opened = await call('POST', '/matches/open', { origin: HUB, 'content-type': 'application/json' }, {}, room)
     expect(opened.status).toBe(201)
     expect(allowed(opened)).toBe(HUB)
     const { code, joinUrl } = (await opened.json()) as { code: string; joinUrl: string }
@@ -55,7 +55,7 @@ describe('the games hub', () => {
   })
 
   it('leaves a socket upgrade alone', async () => {
-    const { code } = (await (await call('POST', '/matches/open', { origin: HUB }, {}, room)).json()) as { code: string }
+    const { code } = (await (await call('POST', '/matches/open', { origin: HUB, 'content-type': 'application/json' }, {}, room)).json()) as { code: string }
     const res = await call('GET', `/matches/${code}/ws`, { origin: HUB, upgrade: 'websocket' })
     expect(res.status).toBe(101)
     expect(res.webSocket).toBeTruthy()

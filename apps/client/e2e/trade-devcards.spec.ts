@@ -286,6 +286,7 @@ test.describe('trade + dev cards', () => {
     // Start now. Then wait for the HUD rather than any lobby text, then for
     // CatanScene's dev hook, which
     await expect(host.getByTestId('status')).toHaveText(/\(3\/3\)/)
+    for (const page of [p2, p3]) await page.getByTestId('ready').click()
     await host.getByTestId('start-now').click()
     // mounts after the <Canvas>'s async WebGL init and so lands later than the
     // plain-DOM turn banner.

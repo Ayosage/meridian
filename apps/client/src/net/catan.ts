@@ -3,7 +3,7 @@ import type { CatanClientState, CatanPlayerCount } from '@meridian/rules'
 import { useCatanStore } from '../scene/catan/catanStore'
 import { friendlyRuleMessage } from '../ui/waitingRoomLogic'
 import { MatchSocket, httpOrigin, wsUrl } from './socket'
-import { tokenStorage } from './tokenStorage'
+import { linkStorage, tokenStorage } from './tokenStorage'
 
 /** The Worker's origin. http(s) for the create/lookup calls; the socket url is derived from it. */
 const SERVER_ORIGIN: string = import.meta.env.VITE_SERVER_URL ?? 'http://localhost:8787'
@@ -104,12 +104,17 @@ export function describeJoinError(e: unknown): string {
   const message = typeof err?.message === 'string' ? err.message : ''
   if (code === 'BUSY') return 'Too many tries. Wait a minute and try again.'
   if (code === 'FULL') return 'That match is full.'
+  if (code === 'REMOVED') return REMOVED_MESSAGE
   if (code === 'NOT_WAITING') return 'That match has already started.'
   if (code === 4212 || code === 'NOT_FOUND' || /not found|invalid room|no rooms|no such match/i.test(message)) {
     return 'No match with that code. Check the four letters and try again.'
   }
   return 'Could not reach the game server. Check your connection and try again.'
 }
+
+/** The server closes a person's oldest tab with this once they have too many. */
+const OPENED_ELSEWHERE = 4000
+const REMOVED_MESSAGE = 'The host removed you from the room.'
 
 /** Shown when a `?join=` link points at a room that has ended or expired. */
 export const DEAD_LINK_MESSAGE = 'That match has ended or the link has expired.'
@@ -144,11 +149,15 @@ export async function joinCatanMatch(code: string): Promise<void> {
     try {
       return await enterRoom(c, { t: 'hello', token: saved })
     } catch (e) {
-      if (!(e instanceof JoinRefused) || e.code !== 'BAD_TOKEN') throw e
+      // the old seat is gone, or the host took it back: this is them asking to join, so sit down anew
+      if (!(e instanceof JoinRefused) || !['BAD_TOKEN', 'REMOVED'].includes(e.code)) throw e
       tokenStorage.clearFor(c)
     }
   }
-  await enterRoom(c, { t: 'hello', ...(seatToken ? { seatToken } : {}), ...(displayName ? { displayName } : {}) })
+  const link = { ...(seatToken ? { seatToken } : {}), ...(displayName ? { displayName } : {}) }
+  await enterRoom(c, { t: 'hello', ...link })
+  // the address bar is cleaned, and a seat given up while away has to come back to the same person
+  linkStorage.setFor(c, link)
 }
 
 export interface ReconnectOptions {
@@ -168,12 +177,14 @@ export function hasSavedMatch(): boolean {
  * the retries cover that; the token is only thrown away when the server says
  * the room or the seat is gone, never because the network was down.
  */
+let removed = false
 export async function reconnectCatan({ attempts = 65, delayMs = 400 }: ReconnectOptions = {}): Promise<boolean> {
   const saved = tokenStorage.getAny()
   if (!saved) return false
   const mine = ++attemptId
   useCatanStore.getState().setStatus('reconnecting')
   let delay = delayMs
+  removed = false
   for (let attempt = 1; ; attempt++) {
     try {
       // the socket cannot tell a missing room from a missing network, so ask first
@@ -187,13 +198,14 @@ export async function reconnectCatan({ attempts = 65, delayMs = 400 }: Reconnect
       } catch (e) {
         // away too long and the seat was given up, but the room is still filling: sit down again
         if (!(e instanceof JoinRefused) || e.code !== 'BAD_TOKEN' || phase !== 'waiting' || mine !== attemptId) throw e
-        await enterRoom(saved.roomId, { t: 'hello' }, mine)
+        await enterRoom(saved.roomId, { t: 'hello', ...linkStorage.getFor(saved.roomId) }, mine)
       }
       return true
     } catch (e) {
       if (mine !== attemptId) return false
       if (e instanceof JoinRefused) {
         tokenStorage.clearFor(saved.roomId)
+        removed = e.code === 'REMOVED'
         break
       }
       if (attempt >= attempts) break
@@ -210,7 +222,7 @@ export async function reconnectCatan({ attempts = 65, delayMs = 400 }: Reconnect
 export async function rejoinMatch(): Promise<void> {
   const store = () => useCatanStore.getState()
   if ((await reconnectCatan()) || store().status !== 'idle') return
-  store().setToast(hasSavedMatch() ? 'The connection to your match was lost.' : 'That match has ended.')
+  store().setToast(removed ? REMOVED_MESSAGE : hasSavedMatch() ? 'The connection to your match was lost.' : 'That match has ended.')
   store().setStatus('error')
 }
 
@@ -229,6 +241,16 @@ export function configureLobby(players: number, bots: number): void {
 /** Host only, while waiting: start with the people present; bots take the empty seats. */
 export function startMatch(): void {
   socket?.send({ t: 'start' })
+}
+
+/** While waiting: ready, or not after all. */
+export function setReady(ready: boolean): void {
+  socket?.send({ t: 'ready', ready })
+}
+
+/** Host only, while waiting: send somebody away. */
+export function removePlayer(id: string): void {
+  socket?.send({ t: 'remove', id })
 }
 
 export function leaveCatanMatch(): void {
@@ -277,9 +299,16 @@ async function enterRoom(code: string, hello: Hello, reconnectId?: number): Prom
   s.onMessage((m) => {
     if (welcomed) handleMessage(m)
   })
-  s.onClose(() => {
+  s.onClose((c) => {
     if (socket !== s) return
     if (store().status === 'ended' || store().status === 'idle') return
+    if (c === OPENED_ELSEWHERE) {
+      // too many tabs on one seat: coming back would only push out the next one
+      leaveCatanMatch()
+      store().setToast('This game is open in another tab.')
+      store().setStatus('error')
+      return
+    }
     void rejoinMatch()
   })
   try {
@@ -302,6 +331,9 @@ function handleMessage(m: ServerEnvelope): void {
       store.setLobby(m.seats, m.connected, m.targetPlayers, m.botCount, m.seatNames)
       if (m.phase === 'waiting') store.setStatus('waiting')
       break
+    case 'people':
+      store.setPeople(m.people)
+      break
     case 'snapshot':
       inFlight = null
       store.ingestSnapshot({
@@ -312,6 +344,13 @@ function handleMessage(m: ServerEnvelope): void {
       break
     case 'error':
       inFlight = null
+      if (m.code === 'REMOVED') {
+        // the seat is gone, so do not try to win it back
+        leaveCatanMatch()
+        store.setToast(m.message)
+        store.setStatus('error')
+        break
+      }
       store.ruleError(friendlyRuleMessage(m.message))
       break
     case 'ended':

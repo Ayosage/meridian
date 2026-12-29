@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test'
 import { describe, expect, it } from 'vitest'
-import { createRoom, openHost, Seat } from './ws'
+import { createRoom, openHost, Seat, ready } from './ws'
 
 describe('intent loop', () => {
   it('a lone host with three bots presses Start and gets a setup snapshot; nothing starts on its own', async () => {
@@ -58,6 +58,9 @@ describe('intent loop', () => {
     p2.send({ t: 'start' })
     expect((await p2.next('error')).code).toBe('NOT_HOST')
     host.send({ t: 'start' })
+    expect((await host.next('error')).code).toBe('NOT_READY')
+    await ready(p2)
+    host.send({ t: 'start' })
     const snap = await host.next('snapshot')
     expect((snap.view as { players: unknown[] }).players.length).toBe(4)
     const lobbies = host.inbox.filter((m) => m.t === 'lobby')
@@ -86,6 +89,7 @@ describe('intent loop', () => {
     await a.next('welcome')
     const b = await Seat.open('NAMD')
     await b.next('welcome')
+    await ready(b)
     a.send({ t: 'start' })
     await b.next('snapshot')
     expect((await named.lobby())!.seatNames).toEqual(['Alice', '', 'Bot 1'])

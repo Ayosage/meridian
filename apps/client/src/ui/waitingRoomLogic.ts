@@ -42,6 +42,24 @@ export function tableSummary(targetPlayers: number, botCount: number): string {
   return `${targetPlayers} players, ${bots}`
 }
 
+/** Ready as the server tells it: one entry per seat, or null from a server that does not ask for it. */
+export type People = readonly { id: string; ready: boolean }[] | null
+
+/** Seats the host is waiting for. The host needs no Ready, and somebody who is away cannot press it. */
+export function notReady(people: People, connected: readonly boolean[]): number[] {
+  return people ? connected.flatMap((here, i) => (i !== 0 && here && !people[i]?.ready ? [i] : [])) : []
+}
+
+/** A seat's name, or Player N when it has none. */
+export function seatLabel(names: readonly string[], seat: number): string {
+  return names[seat] || `Player ${seat + 1}`
+}
+
+/** "Waiting for Bea and Theo", or a count once there are more than two. */
+export function waitingFor(slow: readonly number[], names: readonly string[]): string {
+  return `Waiting for ${slow.length > 2 ? `${slow.length} people` : slow.map((i) => seatLabel(names, i)).join(' and ')}`
+}
+
 /**
  * Rule errors arrive as terse lower-case sentences ("not a legal road edge").
  * Players read them as a toast, so start them with a capital.

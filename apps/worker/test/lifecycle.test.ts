@@ -2,7 +2,7 @@ import { env, runDurableObjectAlarm } from 'cloudflare:test'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CatanState } from '@meridian/rules'
 import { catanAdapter } from '../src/catan/adapter'
-import { createRoom, openHost, Seat } from './ws'
+import { createRoom, openHost, Seat, ready } from './ws'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -24,6 +24,7 @@ describe('lifecycle', () => {
     expect((await c.next('welcome').catch(() => null))).toBeNull() // only one welcome
     const d = await Seat.open('LIFE')
     expect((await d.next('welcome')).seat).toBe(2)
+    await ready(c, d)
     a.send({ t: 'start' }) // 3 seated: the host starts
     await a.next('snapshot')
     a.close()

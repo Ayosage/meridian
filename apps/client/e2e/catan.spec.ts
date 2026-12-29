@@ -211,6 +211,7 @@ test.describe('3-browser Catan match', () => {
     // Start now. Then wait for the HUD (turn-banner) rather than any lobby
     // text, since who goes first in setup varies by seed.
     await expect(host.getByTestId('status')).toHaveText(/\(3\/3\)/)
+    for (const page of [p2, p3]) await page.getByTestId('ready').click()
     await host.getByTestId('start-now').click()
     await expect(host.getByTestId('turn-banner')).toBeVisible({ timeout: 15_000 })
     await expect(p2.getByTestId('turn-banner')).toBeVisible({ timeout: 15_000 })

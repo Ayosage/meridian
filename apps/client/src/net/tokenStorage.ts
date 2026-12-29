@@ -77,3 +77,22 @@ export const tokenStorage = {
     return null
   },
 }
+
+/** Who a join link said this tab is: its seat token and name, by room. For this tab only, like the tokens. */
+export interface Link {
+  seatToken?: string
+  displayName?: string
+}
+const LINK_PREFIX = 'meridian:link:'
+const memoryLinks = new Map<string, string>()
+export const linkStorage = {
+  setFor(roomId: string, link: Link): void {
+    const json = JSON.stringify(link)
+    if (typeof sessionStorage === 'undefined') memoryLinks.set(roomId, json)
+    else sessionStorage.setItem(LINK_PREFIX + roomId, json)
+  },
+  getFor(roomId: string): Link {
+    const json = typeof sessionStorage === 'undefined' ? memoryLinks.get(roomId) : sessionStorage.getItem(LINK_PREFIX + roomId)
+    return json ? (JSON.parse(json) as Link) : {}
+  },
+}

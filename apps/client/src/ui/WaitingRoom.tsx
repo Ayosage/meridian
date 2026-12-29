@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { configureLobby, leaveCatanMatch, startMatch } from '../net/catan'
+import { configureLobby, leaveCatanMatch, removePlayer, setReady, startMatch } from '../net/catan'
 import { useCatanStore } from '../scene/catan/catanStore'
 import { seatColor } from '../scene/catan/palette'
-import { maxBots, startPlan, tableSummary, humanTarget, inviteLink } from './waitingRoomLogic'
+import { BackToHub } from './BackToHub'
+import { HowToPlay } from './HowToPlay'
+import { humanTarget, inviteLink, maxBots, notReady, seatLabel, startPlan, tableSummary, waitingFor } from './waitingRoomLogic'
 import { BOT_COUNTS, PLAYER_COUNTS, Segmented } from './Segmented'
 
 /** Copies text and reports "Copied" for a moment, or says that copying is blocked. */
@@ -29,7 +31,17 @@ export function WaitingRoom() {
   const targetPlayers = useCatanStore((s) => s.targetPlayers)
   const botCount = useCatanStore((s) => s.botCount)
   const seatNames = useCatanStore((s) => s.seatNames)
+  const people = useCatanStore((s) => s.people)
+  const refused = useCatanStore((s) => s.toast)
+  const refusedSeq = useCatanStore((s) => s.toastSeq)
   const [copied, copy] = useCopy()
+
+  // a refusal is true for a moment: gone by the time they are ready, and before the match opens
+  useEffect(() => {
+    if (!refused) return
+    const id = setTimeout(() => useCatanStore.getState().setToast(null), 4000)
+    return () => clearTimeout(id)
+  }, [refused, refusedSeq])
 
   const code = roomId ?? ''
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
@@ -39,6 +51,8 @@ export function WaitingRoom() {
   const start = startPlan({ isHost, seated: seats.length, targetPlayers, botCount })
   const table = targetPlayers ?? 4
   const botCap = maxBots(table, seats.length)
+  const slow = notReady(people, connected)
+  const ready = seat !== null && !!people?.[seat]?.ready
   const fillText =
     start.kind === 'ready'
       ? start.fill === 0
@@ -50,6 +64,7 @@ export function WaitingRoom() {
 
   return (
     <main className="lobby waiting-room">
+      <BackToHub leave={leaveCatanMatch} />
       <div className="lobby-panel">
       <h1 className="lobby-title">Meridian</h1>
 
@@ -61,7 +76,7 @@ export function WaitingRoom() {
           {code}
         </div>
         <p className="wr-help">
-          Send the code or the link to your friends. The match starts when {isHost ? 'you press Start now' : 'the host presses Start now'}; bots take any empty seats.
+          Send the code or the link to your friends. The match starts when everyone is ready and {isHost ? 'you press Start now' : 'the host presses Start now'}; bots take any empty seats.
         </p>
         <div className="wr-actions">
           <button type="button" className="btn" data-testid="copy-code" onClick={() => copy('code', code)}>
@@ -78,8 +93,11 @@ export function WaitingRoom() {
         {seats.map((_, i) => (
           <li key={i}>
             <span className="dot" style={{ background: seatColor(i) }} aria-hidden="true" />
-            <span className="seat-name" dir="auto">{seatNames[i] || `Player ${i + 1}`}</span>
-            <span className="seat-note">{!connected[i] ? 'Reconnecting' : i === seat ? 'You' : i === 0 ? 'Host' : ''}</span>
+            <span className="seat-name" dir="auto">{seatLabel(seatNames, i)}</span>
+            <span className="seat-note">{!connected[i] ? 'Reconnecting' : i === 0 ? (i === seat ? 'You, host' : 'Host') : !people ? (i === seat ? 'You' : '') : `${people[i]?.ready ? 'Ready' : 'Not ready'}${i === seat ? ' (you)' : ''}`}</span>
+            {isHost && i !== seat && people?.[i] && (
+              <button type="button" className="seat-remove" aria-label={`Remove ${seatLabel(seatNames, i)}`} onClick={() => removePlayer(people[i]!.id)}>Remove</button>
+            )}
           </li>
         ))}
         {Array.from({ length: botCount }, (_, i) => (
@@ -120,8 +138,8 @@ export function WaitingRoom() {
           </fieldset>
           {start.kind === 'ready' && (
             <>
-              <button type="button" className="btn gold" data-testid="start-now" onClick={startMatch}>
-                Start now
+              <button type="button" className="btn gold" data-testid="start-now" disabled={slow.length > 0} onClick={startMatch}>
+                {slow.length > 0 ? waitingFor(slow, seatNames) : 'Start now'}
               </button>
               <p className="wr-help" data-testid="start-hint">
                 {fillText}
@@ -130,10 +148,19 @@ export function WaitingRoom() {
           )}
         </>
       ) : (
-        <p className="wr-help" data-testid="table-summary">
-          Table: {tableSummary(table, botCount)}. The host can change it before the match starts.
-        </p>
+        <>
+          {people && (
+            <button type="button" className={ready ? 'btn' : 'btn gold'} data-testid="ready" onClick={() => setReady(!ready)}>
+              {ready ? "I'm not ready" : "I'm ready"}
+            </button>
+          )}
+          <p className="wr-help" data-testid="table-summary">
+            Table: {tableSummary(table, botCount)}. The host can change it before the match starts.
+          </p>
+        </>
       )}
+      {refused && <p className="error" role="alert" data-testid="wr-error">{refused}</p>}
+      <HowToPlay />
 
       <button type="button" className="btn quiet" data-testid="leave-match" onClick={leaveCatanMatch}>
         Leave match
