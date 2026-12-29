@@ -6,7 +6,7 @@ import { useCatanStore } from '../src/scene/catan/catanStore'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const net = vi.hoisted(() => ({ configureLobby: vi.fn(), startMatch: vi.fn(), leaveCatanMatch: vi.fn() }))
+const net = vi.hoisted(() => ({ configureLobby: vi.fn(), startMatch: vi.fn(), leaveCatanMatch: vi.fn(), setReady: vi.fn(), removePlayer: vi.fn() }))
 vi.mock('../src/net/catan', () => net)
 vi.mock('../src/ui/LobbyBackdrop', () => ({ LobbyBackdrop: () => <div data-testid="lobby-backdrop" /> }))
 
@@ -77,7 +77,7 @@ describe('WaitingRoom', () => {
     expect(html).toContain('data-testid="copy-link"')
     expect(html).toContain('data-testid="leave-match"')
     expect(html).toContain('Waiting for players (1/4)')
-    expect(html).toContain('The match starts when you press Start now')
+    expect(html).toContain('The match starts when everyone is ready and you press Start now')
   })
 
   it('the host sees the table controls and a Start now that says what bots will fill', () => {
@@ -123,7 +123,7 @@ describe('WaitingRoom', () => {
     expect(html).toContain('4 players, 1 bot')
     expect(html).not.toContain('data-testid="players-4"')
     expect(html).not.toContain('data-testid="start-now"')
-    expect(html).toContain('when the host presses Start now')
+    expect(html).toContain('when everyone is ready and the host presses Start now')
   })
 
   it('bot seats render from the bot count', () => {
@@ -131,5 +131,46 @@ describe('WaitingRoom', () => {
     const html = render(<WaitingRoom />)
     expect(html).toContain('Bot 1')
     expect(html).toContain('Waiting for players (1/1)')
+  })
+
+  it('Start waits for everyone who is here, by name, and the host can remove them', () => {
+    seed({ seats: 3, target: 4, bots: 0, seat: 0, names: ['Ana', 'Theo', 'Bea'] })
+    useCatanStore.getState().setPeople([{ id: 'a', ready: false }, { id: 't', ready: true }, { id: 'b', ready: false }])
+    const m = mount(<WaitingRoom />)
+    const start = m.host.querySelector<HTMLButtonElement>('[data-testid="start-now"]')!
+    expect([start.disabled, start.textContent]).toEqual([true, 'Waiting for Bea'])
+    expect([...m.host.querySelectorAll('.seat-remove')].map((b) => b.getAttribute('aria-label'))).toEqual(['Remove Theo', 'Remove Bea'])
+    act(() => m.host.querySelectorAll<HTMLButtonElement>('.seat-remove')[1]!.click())
+    expect(net.removePlayer).toHaveBeenCalledWith('b')
+    act(() => useCatanStore.getState().setPeople([{ id: 'a', ready: false }, { id: 't', ready: true }, { id: 'b', ready: true }]))
+    expect([start.disabled, start.textContent]).toEqual([false, 'Start now'])
+    act(() => m.root.unmount())
+    m.host.remove()
+  })
+  it('a guest presses Ready, can take it back, and cannot remove anyone', () => {
+    seed({ seats: 2, target: 4, bots: 0, seat: 1 })
+    useCatanStore.getState().setPeople([{ id: 'a', ready: false }, { id: 't', ready: false }])
+    const m = mount(<WaitingRoom />)
+    m.click('ready')
+    expect(net.setReady).toHaveBeenLastCalledWith(true)
+    act(() => useCatanStore.getState().setPeople([{ id: 'a', ready: false }, { id: 't', ready: true }]))
+    expect(m.host.querySelector('[data-testid="ready"]')!.textContent).toBe("I'm not ready")
+    m.click('ready')
+    expect(net.setReady).toHaveBeenLastCalledWith(false)
+    expect(m.host.querySelector('.seat-remove')).toBeNull()
+    act(() => m.root.unmount())
+    m.host.remove()
+  })
+  it('has the rules, and a way back to the hub that gives up the seat', () => {
+    seed({ seats: 1, target: 4, bots: 0, seat: 0 })
+    const m = mount(<WaitingRoom />)
+    expect(m.host.textContent).toContain('On a seven, move the robber.')
+    const back = m.host.querySelector<HTMLAnchorElement>('.back-to-hub')!
+    expect(back.href).toBe('https://brandon.party/')
+    back.addEventListener('click', (e) => e.preventDefault())
+    act(() => back.click())
+    expect(net.leaveCatanMatch).toHaveBeenCalledTimes(1)
+    act(() => m.root.unmount())
+    m.host.remove()
   })
 })

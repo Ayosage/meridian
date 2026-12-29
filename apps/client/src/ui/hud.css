@@ -56,11 +56,11 @@ body { background: var(--sea); }
 .match .btn.small { min-height: 40px; padding: 4px 12px 6px; font-size: 16px; }
 button:not(:disabled):active { transform: scale(0.97); }
 @media (hover: hover) and (pointer: fine) {
-  .btn:not(:disabled):hover, .build-bar-btn:not(:disabled):hover, .tool:hover, .stepper-btn:not(:disabled):hover, .mini-btn:not(:disabled):hover, .bank-chip:not(:disabled):hover { filter: brightness(1.12); }
+  .back-to-hub:hover, .btn:not(:disabled):hover, .build-bar-btn:not(:disabled):hover, .tool:hover, .stepper-btn:not(:disabled):hover, .mini-btn:not(:disabled):hover, .bank-chip:not(:disabled):hover { filter: brightness(1.12); }
 }
 
 /* ---- lobby and waiting room ---- */
-.lobby { position: relative; min-height: 100dvh; display: flex; align-items: center; padding: 32px clamp(16px, 5vw, 76px); }
+.lobby { position: relative; min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 12px; padding: 32px clamp(16px, 5vw, 76px); }
 .lobby-backdrop { position: fixed; inset: 0; overflow: hidden; background: var(--sea); }
 .lobby-backdrop canvas { filter: brightness(1.22) saturate(1.12); }
 .lobby-poster { position: absolute; inset: 0; background: var(--sea) url('/lobby-poster.jpg') center / cover no-repeat; }
@@ -82,6 +82,13 @@ button:not(:disabled):active { transform: scale(0.97); }
 .lobby-code::placeholder { color: #b0926a; }
 .lobby .error { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--cream); color: #8c1d10; font-weight: 700; }
 
+/* the way back to brandon.party: top left of the start screen and the waiting room */
+.back-to-hub { position: relative; flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 4px 16px 6px 12px; border-radius: 8px; background: var(--plank); box-shadow: var(--bevel), var(--drop); color: var(--cream); font-size: 17px; font-weight: 800; text-decoration: none; transition: transform 120ms var(--ease-out), filter 120ms var(--ease-out); }
+.back-to-hub svg { width: 18px; height: 18px; fill: currentColor; }
+.back-to-hub:active { transform: scale(0.97); }
+.wr-how h2 { margin: 0 0 4px; font-size: 17px; font-weight: 700; }
+.wr-how ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 16px; }
+.lobby .seat-remove { flex: none; min-height: 44px; margin: -4px -4px -4px 0; padding: 0 8px; border: 0; border-radius: 6px; background: none; font-size: 15px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; transition: transform 120ms var(--ease-out); }
 .lobby-legal { display: flex; gap: 20px; margin-bottom: -10px; }
 .lobby-legal a { padding-block: 6px; color: var(--cream); font-size: 15px; text-underline-offset: 3px; }
 .waiting-room .lobby-panel { gap: 13px; }
@@ -92,7 +99,7 @@ button:not(:disabled):active { transform: scale(0.97); }
 .wr-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .waiting-room .wr-actions .btn { padding-inline: 8px; font-size: 17px; box-shadow: inset 0 0 0 2px var(--wood-light); }
 .wr-status { font-weight: 700; }
-.seat-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.seat-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .seat-list li { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 36px; padding: 4px 10px; border-radius: 6px; background: var(--wood-dark); font-weight: 700; }
 .seat-list .dot { width: 12px; height: 12px; }
 .seat-note { font-size: 14px; font-weight: 500; color: var(--cream-soft); }
@@ -288,7 +295,8 @@ button:not(:disabled):active { transform: scale(0.97); }
 
 /* ---- phones and narrow windows ---- */
 @media (max-width: 860px) {
-  .lobby { align-items: flex-end; justify-content: center; padding: 12px; }
+  .lobby { align-items: center; justify-content: flex-end; padding: 12px; }
+  .back-to-hub { align-self: flex-start; margin-bottom: auto; }
   .lobby-panel { padding: 18px 18px 20px; gap: 13px; }
   .lobby-title { font-size: 46px; }
   .lobby-tagline { font-size: 17px; }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { CatanPlayerCount } from '@meridian/rules'
 import { createCatanMatch, describeJoinError, hasSavedMatch, joinCatanMatch, rejoinMatch } from '../net/catan'
 import { useCatanStore } from '../scene/catan/catanStore'
+import { BackToHub } from './BackToHub'
 import { BOT_COUNTS, PLAYER_COUNTS, Segmented } from './Segmented'
 
 export function Lobby() {
@@ -32,6 +33,7 @@ export function Lobby() {
 
   return (
     <main className="lobby">
+      <BackToHub />
       <div className="lobby-panel">
         <h1 className="lobby-title">Meridian</h1>
         <p className="lobby-tagline">
